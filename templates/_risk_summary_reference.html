@@ -33,7 +33,7 @@
             <div>
                 <span class="sr-section-kicker">Address-specific preparedness</span>
                 <h1>Your local hazard summary</h1>
-                <p>{% if is_zip_fallback %}Broad ZIP fallback context only—no address-level map findings are inferred.{% else %}What official maps and reviewed, citation-backed local-plan claims say about this location.{% endif %}</p>
+                <p>{% if is_zip_fallback %}Broad ZIP fallback context only—no address-level map findings are inferred.{% else %}What the available maps show, what remains unknown, and how you can prepare.{% endif %}</p>
             </div>
             <a class="btn sr-button sr-button-secondary" href="{{ url_for('home') }}#get-started">Change address</a>
         </div>
@@ -54,13 +54,14 @@
     </div>
 </header>
 
+<nav class="container sr-summary-jump" aria-label="Your summary"><a href="#top-concerns">1. Understand the findings</a><a href="#next-actions-title">2. Choose a first action</a><a href="{{ url_for('map') }}">3. Explore the map</a></nav>
 <div class="sr-summary-main">
     <div class="container">
         <section class="sr-main-picture" id="top-concerns" aria-labelledby="main-picture-title">
             <header class="sr-summary-section-heading">
                 <span class="sr-section-kicker">Your main hazard picture</span>
                 <h2 id="main-picture-title">What deserves your attention</h2>
-                <p>StayReady attention categories organize the evidence below. They are not government ratings and never replace the exact official category.</p>
+                <p>These labels help organize your next steps. They are not government risk ratings; the original map findings appear below.</p>
             </header>
 
             {% if is_zip_fallback %}
@@ -103,7 +104,7 @@
                                 <p>{{ hazard.regional_context.explanation }}</p>
                             {% else %}
                                 <span class="sr-scope-label">Local planning context</span>
-                                <p>No eligible, exactly cited local-plan category is available for this hazard.</p>
+                                <p>Reviewed local-plan information is not yet available here.</p>
                             {% endif %}
                         </section>
 
@@ -117,7 +118,7 @@
                         {% if hazard.actions.before %}<p><strong>Do first:</strong> {{ hazard.actions.before[0].instruction }}</p>{% endif %}
                         <div>
                             <a href="{{ hazard.detail_url }}">Evidence and actions</a>
-                            <a href="{{ url_for('map', hazard=hazard.hazard_id) }}">Show relevant map layers</a>
+                            {% if hazard.hazard_id in ["earthquake", "flood", "wildfire", "landslide", "tsunami", "tsunami-seiche", "dam-failure"] %}<a href="{{ url_for('map', hazard=hazard.hazard_id) }}">Show relevant map layers</a>{% endif %}
                         </div>
                     </footer>
 

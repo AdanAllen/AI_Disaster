@@ -244,7 +244,7 @@ class RiskSummaryMappedFindingsTests(unittest.TestCase):
         self.assertIn("Draft 2026–2031 LHMP planning context; externally reviewed claim, not a property rating.", oakland)
 
         hayward = _render("Hayward")
-        self.assertIn("No eligible, exactly cited local-plan category is available", hayward)
+        self.assertIn("Reviewed local-plan information is not yet available here.", hayward)
         self.assertNotIn("Oakland planning area", hayward)
 
     def test_failed_or_unknown_data_does_not_erase_valid_mapped_findings(self):

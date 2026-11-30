@@ -688,80 +688,33 @@
         
         // Load ZIP boundary first
         loadZipBoundary();
-        // Matched official overlays load after the base map is usable.
-        window.setTimeout(() => {
-            matchedCGSLayers.forEach(layerKey => loadCGSLayer(layerKey));
-        }, 250);
+
     }
 
     // Load ZIP code boundary
     function loadZipBoundary() {
-        const zipCode = "{{ zip_code }}";
-        setLayerFeedback('zip', 'loading', `Loading ${layerLabels.zip}…`);
+        const zipCode = {{ zip_code|tojson }};
+        setLoadingState('zip', true);
         fetch(`/api/zip-boundary/${zipCode}`)
-            .then(response => response.json())
-            .then(data => {
-                if (data.error) {
-                    console.warn('ZIP boundary error:', data.error);
-                    // Create fallback boundary
-                    const zipBounds = [
-                        [37.7, -122.3],
-                        [37.8, -122.3],
-                        [37.8, -122.1],
-                        [37.7, -122.1],
-                        [37.7, -122.3]
-                    ];
-                    
-                    layers.zip = L.polygon(zipBounds, {
-                        color: '#000000',
-                        weight: 4,
-                        fillColor: '#000000',
-                        fillOpacity: 0.1,
-                        dashArray: '10, 5'
-                    }).addTo(map);
-                    
-                    map.fitBounds(layers.zip.getBounds());
-                    setLayerFeedback('zip', 'loaded', 'ZIP boundary loaded using an approximate display area.');
-                    return;
-                }
-                
-                layers.zip = L.geoJSON(data, {
-                    style: {
-                        color: '#000000',
-                        weight: 4,
-                        fillColor: '#000000',
-                        fillOpacity: 0.1,
-                        dashArray: '10, 5'
-                    }
-                }).addTo(map);
-                
-                // Fit map to ZIP bounds
-                if (layers.zip.getBounds && layers.zip.getBounds().isValid()) {
-                    map.fitBounds(layers.zip.getBounds());
-                }
-                setLayerFeedback('zip', 'loaded');
+            .then(response => {
+                if (!response.ok) throw new Error('Boundary unavailable');
+                return response.json();
             })
-            .catch(error => {
-                console.error('Error loading ZIP boundary:', error);
-                // Create fallback boundary
-                const zipBounds = [
-                    [37.7, -122.3],
-                    [37.8, -122.3],
-                    [37.8, -122.1],
-                    [37.7, -122.1],
-                    [37.7, -122.3]
-                ];
-                
-                layers.zip = L.polygon(zipBounds, {
-                    color: '#000000',
-                    weight: 4,
-                    fillColor: '#000000',
-                    fillOpacity: 0.1,
-                    dashArray: '10, 5'
-                }).addTo(map);
-                
-                map.fitBounds(layers.zip.getBounds());
-                setLayerFeedback('zip', 'loaded', 'ZIP boundary loaded using an approximate display area.');
+            .then(data => {
+                if (data.error || !Array.isArray(data.features) || !data.features.length) {
+                    throw new Error('Boundary unavailable');
+                }
+                const boundary = L.geoJSON(data, {
+                    style: {color: '#334155', weight: 2, fillOpacity: 0.02, dashArray: '6, 5'}
+                });
+                if (!boundary.getBounds().isValid()) throw new Error('Boundary unavailable');
+                layers.zip = boundary.addTo(map);
+                // A slow boundary request must not overwrite the resident's address zoom.
+                if (!{{ has_precise_location|tojson }}) map.fitBounds(boundary.getBounds());
+                finishLayerLoad('zip', 'loaded', 'ZIP boundary shown for area context only.');
+            })
+            .catch(() => {
+                finishLayerLoad('zip', 'unavailable', 'ZIP boundary unavailable. No substitute boundary is drawn. You can still explore other layers.');
             });
     }
 
@@ -842,6 +795,16 @@
         }
         if (toggle) {
             toggle.dataset.layerState = state;
+            let detail = toggle.querySelector('.sr-layer-state');
+            if (!detail) {
+                detail = document.createElement('small');
+                detail.className = 'sr-layer-state';
+                toggle.appendChild(detail);
+            }
+            const labels = {loading: 'Loading…', loaded: 'Visible', hidden: 'Hidden', empty: 'No features returned · retry', unavailable: 'Unavailable · retry'};
+            detail.textContent = labels[state] || 'Not opened';
+            toggle.title = message || '';
+
             toggle.setAttribute('aria-pressed', toggle.classList.contains('active') ? 'true' : 'false');
         }
 
@@ -855,6 +818,9 @@
         if (status) {
             status.textContent = message || defaultMessages[state] || 'Choose a map layer to view official data.';
         }
+        updateVisibleLegend();
+        const clearButton = document.getElementById('map-clear-layers');
+        if (clearButton) clearButton.disabled = Object.values(layerRequestState).includes('loading');
         if (['empty', 'unavailable'].includes(state) && window.trackStayReadyEvent) {
             window.trackStayReadyEvent('data_unavailable_shown', {
                 page: 'map',
@@ -877,6 +843,9 @@
     // Load specific layer data
     function loadLayer(layerType) {
         switch(layerType) {
+            case 'zip':
+                loadZipBoundary();
+                break;
             case 'wildfire':
                 loadWildfireZones();
                 break;
@@ -1059,13 +1028,15 @@
                     },
                     onEachFeature: (feature, layer) => {
                         const category = getFloodZoneCategory(feature);
-                        let popup = '<strong>Flood Control Zone</strong><br>';
-                        for (const key in feature.properties) {
-                            const val = feature.properties[key];
-                            if (val) popup += `<strong>${escapeHTML(key)}:</strong> ${escapeHTML(val)}<br>`;
+                        const properties = feature.properties || {};
+                        let popup = `<strong>FEMA flood map</strong><p>${escapeHTML(category)}</p>`;
+                        if (properties.ZONE_SUBTY) popup += `<p>${escapeHTML(properties.ZONE_SUBTY)}</p>`;
+                        popup += '<p>A mapped category describes this zone. It does not predict damage to a building or cover every cause of flooding.</p>';
+                        popup += '<details><summary>Original source attributes</summary>';
+                        for (const [key, value] of Object.entries(properties)) {
+                            if (value !== null && value !== '') popup += `<div><strong>${escapeHTML(key)}:</strong> ${escapeHTML(value)}</div>`;
                         }
-                        popup += `<strong>Mapped zone category:</strong> ${escapeHTML(category)}<br>`;
-                        popup += '<small>This polygon label is informational and is not a property safety determination.</small>';
+                        popup += '</details>';
                         layer.bindPopup(popup);
                     }
                 }).addTo(map);
@@ -1199,9 +1170,8 @@
 
     function getFloodZoneCategory(feature) {
         const zone = (feature.properties.FLD_ZONE || '').toUpperCase();
-        if (zone === 'VE') return 'Coastal high-hazard area (VE)';
-        if (zone === 'AE' || zone === 'A') return `Special Flood Hazard Area (${zone})`;
-        if (zone === 'AO' || zone === 'AH') return `Special Flood Hazard Area (${zone})`;
+        if (zone === 'V' || zone === 'VE') return `Coastal high-hazard area (${zone})`;
+        if (['A', 'AE', 'AO', 'AH', 'AR', 'A99'].includes(zone) || /^A\d+$/.test(zone)) return `Special Flood Hazard Area (${zone})`;
         if (zone === 'X') return 'Zone X mapped category';
         return zone ? `Mapped category ${zone}` : 'Category unavailable';
     }
@@ -1237,6 +1207,7 @@
         const activeToggles = document.querySelectorAll('.layer-toggle.active');
         
         activeLayers.innerHTML = '';
+        updateVisibleLegend();
         
         activeToggles.forEach(toggle => {
             toggle.setAttribute('aria-pressed', 'true');
@@ -1294,22 +1265,43 @@
     }
 
     function showLayerMessage(message) {
-        const messageDiv = document.createElement('div');
-        messageDiv.className = 'error-message';
-        messageDiv.textContent = message;
-        messageDiv.style.position = 'absolute';
-        messageDiv.style.top = '80px';
-        messageDiv.style.left = '20px';
-        messageDiv.style.right = '20px';
-        messageDiv.style.zIndex = '1000';
+        if (message) document.getElementById('map-loading-status').textContent = message;
+    }
 
-        document.querySelector('.map-container').appendChild(messageDiv);
-
-        setTimeout(() => {
-            if (messageDiv.parentNode) {
-                messageDiv.parentNode.removeChild(messageDiv);
-            }
-        }, 5000);
+    function updateVisibleLegend() {
+        const target = document.getElementById('map-visible-legend');
+        if (!target) return;
+        target.replaceChildren();
+        const keys = {
+            zip: [['#334155', 'Dashed outline: ZIP area context']],
+            flood: [[getFloodColor('Special Flood Hazard'), 'Special Flood Hazard Area (A zones)'], [getFloodColor('Coastal high-hazard'), 'Coastal high-hazard area (V / VE)'], [getFloodColor('Zone X'), 'Zone X: shaded / unshaded context'], [getFloodColor('Other'), 'Other mapped category']],
+            wildfire: [['#d73027', 'Very High'], ['#fc8d59', 'High'], ['#fee08b', 'Moderate'], ['#d9ef8b', 'Low (if returned)'], ['#cccccc', 'Unclassified']],
+            earthquake: [['#795548', 'Mapped fault trace: proximity context']],
+            live: [['#d73027', 'Magnitude 5+'], ['#fc8d59', 'Magnitude 3–<5'], ['#fee08b', 'Magnitude 1–<3'], ['#d9ef8b', 'Magnitude <1']],
+            'dam-inundation': [[{{ dam_inundation_map_layer.color|tojson }}, 'Hypothetical inundation scenario']],
+            ...Object.fromEntries(Object.entries(cgsLayerColors).map(([key, color]) => [`cgs-${key}`, [[color, 'Mapped zone']]]))
+        };
+        Object.keys(layers).forEach(key => {
+            if (!layers[key] || !map || !map.hasLayer(layers[key])) return;
+            const group = document.createElement('div');
+            const title = document.createElement('strong');
+            title.textContent = layerLabels[key];
+            group.appendChild(title);
+            (keys[key] || []).forEach(([color, label]) => {
+                const row = document.createElement('span');
+                const swatch = document.createElement('i');
+                swatch.style.backgroundColor = color;
+                swatch.setAttribute('aria-hidden', 'true');
+                row.append(swatch, document.createTextNode(label));
+                group.appendChild(row);
+            });
+            target.appendChild(group);
+        });
+        if (!target.children.length) {
+            const note = document.createElement('p');
+            note.textContent = 'No layers are visible. Choose a layer to see its key. A blank map is not a safety finding.';
+            target.appendChild(note);
+        }
     }
 
     // Auto-focus on highest risk
@@ -1342,6 +1334,11 @@
     document.addEventListener('DOMContentLoaded', function() {
         initMap();
         updateActiveLayers();
+        document.getElementById('map-clear-layers').addEventListener('click', () => {
+            document.querySelectorAll('.layer-toggle.active').forEach(toggle => {
+                toggleLayer(toggle.id.replace(/-toggle$/, ''));
+            });
+        });
 
         const mapPinButton = document.getElementById('map-pin-mode');
         let mapPinMode = new URLSearchParams(window.location.search).get('placement') === '1';
@@ -1410,7 +1407,7 @@
         if (hasPreciseLocation && typeof userLat === 'number' && typeof userLon === 'number') {
             L.marker([userLat, userLon])
                 .addTo(map)
-                .bindPopup({{ user_address|tojson }})
+                .bindPopup(escapeHTML({{ user_address|tojson }}))
                 .openPopup();
 
             map.setView([userLat, userLon], 14);
@@ -1427,7 +1424,7 @@
         };
         const initialLayers = requestedHazard
             ? (requestedLayerMap[requestedHazard] || [])
-            : summaryMapLayers;
+            : summaryMapLayers.slice(0, 1);
         window.setTimeout(() => {
             [...new Set(initialLayers)].forEach(layerType => {
                 const toggle = document.getElementById(`${layerType}-toggle`);

@@ -3,8 +3,9 @@
         <div class="container">
             <div class="sr-home-hero-grid">
                 <div class="sr-home-hero-copy">
-                    <h1 id="home-hero-title">What hazards affect your address?</h1>
-                    <p>Check an Alameda County street address to see available mapped findings, reviewed and citation-backed local-plan context when eligible, important unknowns, and the first actions your household can take.</p>
+                    <span class="sr-section-kicker">Preparedness starts close to home</span>
+                    <h1 id="home-hero-title">Understand your local hazards. Know your next step.</h1>
+                    <p>Explore flood, wildfire, and earthquake maps for an Alameda County address. Understand what the maps can tell you, then choose a practical step to prepare.</p>
                     <div class="sr-civic-note" role="note">
                         <strong>StayReady is an independent educational tool using official public data.</strong>
                         It is not an official emergency service and does not replace AC Alert, evacuation orders, 911, or instructions from public agencies.
@@ -39,7 +40,7 @@
                                 </button>
                                 <button type="submit" class="btn sr-primary-action">Check this address</button>
                             </div>
-                            <p id="address-help" class="form-text">Choose the matching county address point before continuing. Units identify an address but do not move its hazard point.</p>
+                            <p id="address-help" class="form-text">Select your address from the suggestions. An apartment uses the same mapped address point as its building.</p>
                             <div id="address-suggestion-status" class="form-text" role="status" aria-live="polite"></div>
                             <div id="address-suggestions" class="list-group mt-2" role="listbox" aria-label="Address matches" style="display: none;"></div>
                             <p class="form-text mt-2 mb-0">Want to explore without using a home address? <button type="button" id="use-example-address" class="sr-inline-button">Try Oakland City Hall’s public civic address</button>. You will still choose a verified county match.</p>
@@ -51,7 +52,7 @@
                             <div class="input-group sr-address-group">
                                 <span class="input-group-text"><i class="fas fa-map-pin" aria-hidden="true"></i></span>
                                 <input type="text" class="form-control" id="zip_code" name="zip_code"
-                                       placeholder="Enter a 5-digit ZIP code" maxlength="5"
+                                       placeholder="Enter a 5-digit ZIP code" maxlength="5" inputmode="numeric" autocomplete="postal-code"
                                        value="{{ form_data.zip_code if form_data else '' }}">
                                 <button type="submit" class="btn sr-primary-action">Check preparedness context</button>
                             </div>
@@ -99,7 +100,7 @@
                         </details>
                         <div id="form-messages" class="mt-3" role="status" aria-live="polite" style="display: none;"></div>
                     </form>
-                    <p class="sr-home-privacy"><i class="fas fa-lock" aria-hidden="true"></i> Your address and optional selections stay in short-lived server state. <a href="{{ url_for('privacy_basics') }}">Privacy basics</a></p>
+                    <p class="sr-home-privacy"><i class="fas fa-lock" aria-hidden="true"></i> No account needed. Your address and planning details are kept temporarily. <a href="{{ url_for('privacy_basics') }}">Privacy basics</a></p>
                 </div>
 
                 <div class="sr-home-illustration" aria-hidden="true">
@@ -116,21 +117,21 @@
     <section class="sr-home-pillars" aria-label="Why use StayReady">
         <div class="container">
             <div class="sr-home-pillar-grid">
-                <article><span><i class="fas fa-location-crosshairs"></i></span><div><h2>Address-point checks</h2><p>See exact categories returned by the available FEMA, CAL FIRE, CGS, and DWR/DSOD layers.</p></div></article>
-                <article><span><i class="fas fa-map-location-dot"></i></span><div><h2>Local planning context</h2><p>Understand what reviewed, citation-backed city, planning-area, or county plan claims add—and what they do not say about a property. Draft sources remain labeled as drafts.</p></div></article>
-                <article><span><i class="fas fa-list-check"></i></span><div><h2>Actions tied to findings</h2><p>Start with deduplicated, source-backed steps selected from the returned evidence and optional household needs.</p></div></article>
+                <article><span><i class="fas fa-location-crosshairs"></i></span><div><h2>Understand the maps</h2><p>See what available agency maps show at your location, with a clear explanation of each finding.</p></div></article>
+                <article><span><i class="fas fa-map-location-dot"></i></span><div><h2>Learn about your area</h2><p>Read available local planning information. We distinguish community concerns from findings at your address.</p></div></article>
+                <article><span><i class="fas fa-list-check"></i></span><div><h2>Make a start</h2><p>Choose a useful preparedness action for your household, with guidance from public agencies.</p></div></article>
             </div>
         </div>
     </section>
 
     <section class="sr-home-previews" aria-labelledby="home-result-title">
         <div class="container">
-            <header class="sr-home-result-heading"><span class="sr-section-kicker">One useful result</span><h2 id="home-result-title">Your summary separates evidence that should never be blended</h2></header>
+            <header class="sr-home-result-heading"><span class="sr-section-kicker">One useful result</span><h2 id="home-result-title">A clearer picture, without a false all-clear</h2></header>
             <div class="sr-home-result-grid">
-                <article><span>1</span><h3>At the address</h3><p>Official polygon matches, returned categories, non-matches, failed checks, and fault proximity.</p></article>
-                <article><span>2</span><h3>In the local plan</h3><p>Reviewed, citation-backed planning-area, city, or county claims labeled with their real geographic scope and draft/adopted source status.</p></article>
+                <article><span>1</span><h3>At the address</h3><p>See where your selected point falls on available maps. A point is not a whole property.</p></article>
+                <article><span>2</span><h3>In the local plan</h3><p>Learn what reviewed community plans say about the wider area.</p></article>
                 <article><span>3</span><h3>What remains unknown</h3><p>Building condition, retrofit status, household vulnerability, and future damage probability.</p></article>
-                <article><span>4</span><h3>What to do next</h3><p>Practical actions with a clear reason for appearing, plus relevant map layers and sources.</p></article>
+                <article><span>4</span><h3>What to do next</h3><p>Choose a first action, explore the map, or check the original source.</p></article>
             </div>
             <div class="sr-home-secondary-links"><a href="{{ url_for('map') }}">Explore the county map</a><a href="{{ url_for('resources') }}">Browse preparedness guidance</a><a href="{{ url_for('sources') }}">Review official sources</a></div>
         </div>

@@ -8,7 +8,7 @@
 <header class="sr-sources-hero">
     <div class="container">
         <span class="section-eyebrow">Data sources and methods</span>
-        <h1>See what StayReady uses and how</h1>
+        <h1>Know where your information comes from</h1>
         <p>
             Explore the official public map layers, guidance, and local plans used by StayReady, an independent educational tool.
             Each entry explains what the source supports, where it applies, and what still needs review.
@@ -17,7 +17,7 @@
             <div><strong>{{ counts.registered }}</strong><span>registered sources</span></div>
             <div><strong>{{ counts.mapped }}</strong><span>mapped data sources</span></div>
             <div><strong>{{ counts.guidance }}</strong><span>guidance sources</span></div>
-            <div><strong>{{ counts.jurisdictions }}</strong><span>jurisdictions covered</span></div>
+            <div><strong>{{ counts.jurisdictions }}</strong><span>jurisdictions in the registry</span></div>
         </div>
     </div>
 </header>
@@ -27,7 +27,7 @@
         <section class="sr-sources-explainer" aria-labelledby="sources-reading-title">
             <div>
                 <span class="section-eyebrow">How to read this page</span>
-                <h2 id="sources-reading-title">Official source does not mean every integration is final</h2>
+                <h2 id="sources-reading-title">Agency data, with the limits made clear</h2>
                 <p>
                     StayReady separates the authority of a source from the review status of its use in the product.
                     A source-link review date confirms that the cited page was checked; it is not the dataset's
@@ -68,7 +68,7 @@
             <div class="sr-sources-section-heading">
                 <div>
                     <span class="section-eyebrow">Mapped dataset registry</span>
-                    <h2 id="mapped-registry-title">Edition, freshness, and human review are separate</h2>
+                    <h2 id="mapped-registry-title">Which map datasets are ready to use?</h2>
                     <p>Provisional datasets are withheld in production until a named reviewer approves the exact edition.</p>
                 </div>
                 <span class="sr-plan-count">{{ mapped_dataset_registry|length }} datasets</span>

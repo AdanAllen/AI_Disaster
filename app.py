@@ -2192,6 +2192,7 @@ def map():
         user_lat=lat,
         user_lon=lon,
         user_address=address or f"ZIP {zip_code}",
+        has_saved_location=g.contains_resident_location,
         map_notice=map_notice,
         has_precise_location=location_context.get("has_precise_location", False),
         location_mode=location_context.get("location_mode", "zip"),

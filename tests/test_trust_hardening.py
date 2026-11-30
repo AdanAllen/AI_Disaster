@@ -21,7 +21,7 @@ class PublicAdviceSurfaceTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('data-action-id="portable_go_bag"', html)
         self.assertNotIn('data-action-id="protect_critical_documents"', html)
-        self.assertIn("Practical actions with a clear reason for appearing", html)
+        self.assertIn("Choose a first action, explore the map, or check the original source.", html)
         self.assertNotIn(
             "Build a go-bag, alert plan, and utility safety plan.",
             html,
@@ -32,7 +32,7 @@ class PublicAdviceSurfaceTests(unittest.TestCase):
         html = response.get_data(as_text=True)
         self.assertEqual(response.status_code, 200)
         self.assertIn(
-            "This directory does not create or personalize preparedness recommendations.",
+            "Each link takes you to the agency responsible for the guidance.",
             html,
         )
         self.assertNotIn("Start with one bag", html)
