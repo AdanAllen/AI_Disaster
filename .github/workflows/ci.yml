@@ -12,6 +12,11 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,17 +43,18 @@ jobs:
         run: pytest -q
       - name: Production startup contract
         env:
-          FLASK_ENV: development
+          DEPLOYMENT_ENV: staging
+          REDIS_URL: redis://127.0.0.1:6379/0
           PYTHONPATH: .
         run: |
-          gunicorn --bind 127.0.0.1:8099 --workers 1 --threads 2 app:app &
+          export FLASK_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          gunicorn --bind 127.0.0.1:8099 --workers 2 --threads 4 app:app &
           server_pid=$!
+          trap 'kill "$server_pid"' EXIT
           for attempt in 1 2 3 4 5; do
             if curl --fail --silent http://127.0.0.1:8099/api/ready >/dev/null; then
-              kill "$server_pid"
               exit 0
             fi
             sleep 1
           done
-          kill "$server_pid"
           exit 1

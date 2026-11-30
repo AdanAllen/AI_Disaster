@@ -7,6 +7,7 @@ attention, action, and claim-citation scopes.
 
 from typing import Dict, Iterable, List, Optional
 
+from geospatial.service import WITHHELD_MESSAGE
 from hazard_priority import reviewed_subarea_context_for_hazard
 
 
@@ -309,6 +310,13 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
         seen.add(key)
         status = _evidence_status(record)
         details = record.get("details") if isinstance(record.get("details"), dict) else {}
+        limits = record.get("limitations") or details.get("limitations") or []
+        evidence_status = record.get("evidence_status") or details.get("evidence_status")
+        display_state = status
+        if WITHHELD_MESSAGE in limits:
+            display_state = "withheld"
+        elif evidence_status == "not_covered":
+            display_state = "outside_coverage"
         review_status = (
             record.get("public_claim_status")
             or record.get("review_status")
@@ -321,19 +329,25 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
             "name": _evidence_dataset(record),
             "url": record.get("source_url") or "",
         }
-        finding = _evidence_finding(record, status)
+        finding = {
+            "withheld": "StayReady is waiting for a reviewer to approve this source edition.",
+            "outside_coverage": "This edition does not cover the selected location.",
+        }.get(display_state) or _evidence_finding(record, status)
         scope = "Near address" if status == "proximity_context" else "Address point"
         items.append({
             "dataset_id": dataset_id,
             "dataset_name": _evidence_dataset(record),
             "status": status,
+            "display_state": display_state,
             "status_label": {
                 "mapped_match": "Official mapped match found",
                 "proximity_context": "Near a mapped feature" if record.get("near") else "Proximity calculated",
                 "checked_no_match": "Checked, no mapped match found",
                 "data_unavailable": "Data unavailable",
                 "not_checked": "Not checked",
-            }[status],
+                "withheld": "Pending review",
+                "outside_coverage": "Outside source coverage",
+            }[display_state],
             "finding": finding,
             "geographic_scope": scope,
             "claim_type": claim_type,
@@ -341,7 +355,7 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
             "source_url": record.get("source_url") or "",
             "checked_at": checked_at,
             "review_status": review_status,
-            "limitations": record.get("limitations") or [],
+            "limitations": limits,
             "near": record.get("near"),
             "claim": _claim(
                 claim=finding,
@@ -421,9 +435,21 @@ def _address_evidence(hazard: Dict, location_context: Dict) -> Dict:
         explanations["mapped_match"] = "The checked official layer returned a mapped fire-hazard-severity category. It does not estimate personal annual wildfire probability or loss."
     elif outcome == "mapped_match" and hazard_id == "flood":
         explanations["mapped_match"] = "The checked official layer returned a mapped FEMA flood category. It is not a universal High, Medium, or Low address-risk score."
+    display_outcome = outcome
+    if records and outcome in {"data_unavailable", "not_checked", "not_applicable"}:
+        states = {item["display_state"] for item in records}
+        if states == {"withheld"}:
+            display_outcome = "withheld"
+            labels[display_outcome] = "Pending review"
+            explanations[display_outcome] = "StayReady is waiting for review of these map sources. You can still use the preparedness steps."
+        elif states == {"outside_coverage"}:
+            display_outcome = "outside_coverage"
+            labels[display_outcome] = "Outside source coverage"
+            explanations[display_outcome] = "The available maps do not cover this point. This hazard was not evaluated."
     return {
         "outcome": outcome,
-        "label": labels[outcome],
+        "display_outcome": display_outcome,
+        "label": labels[display_outcome],
         "findings": finding_labels,
         "records": records,
         "mapped_matches": mapped,
@@ -431,7 +457,7 @@ def _address_evidence(hazard: Dict, location_context: Dict) -> Dict:
         "nonmatches": nonmatches,
         "unavailable": unavailable,
         "has_source_failures": bool(unavailable),
-        "explanation": explanations[outcome],
+        "explanation": explanations[display_outcome],
         "claims": claims,
         "limitations": _dedupe(hazard.get("limitations") or []),
     }

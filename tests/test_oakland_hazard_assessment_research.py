@@ -1,10 +1,11 @@
 import ast
 import json
-import subprocess
-import sys
+import shutil
+import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from unittest.mock import patch
 
 from research.oakland_hazard_assessment import apply_review_action, build_research_assessment
 from research.oakland_hazard_assessment.constants import HAZARDS, PLAN_AREAS
@@ -19,6 +20,7 @@ from research.oakland_hazard_assessment.validators import (
     source_page_reference_resolves,
     validate_source_record,
 )
+from scripts import generate_oakland_table_review_batches as batch_generator
 
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -512,20 +514,16 @@ class OaklandHazardAssessmentResearchTests(unittest.TestCase):
         source_pdf = BASE_DIR / load_batch()["source_url_or_local_file"]
         if not source_pdf.is_file():
             self.skipTest("Offline source PDF is not included in the repository checkout.")
-        decision_dir = RESEARCH_DIR / "table_review_decisions"
-        decision_dir.mkdir(exist_ok=True)
-        sentinel = decision_dir / "sentinel_test_decision.json"
-        sentinel.write_text('{"keep": true}\n', encoding="utf-8")
-        self.addCleanup(lambda: sentinel.exists() and sentinel.unlink())
-        subprocess.run(
-            [sys.executable, "scripts/generate_oakland_table_review_batches.py"],
-            cwd=BASE_DIR,
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        self.assertEqual(sentinel.read_text(encoding="utf-8"), '{"keep": true}\n')
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            shutil.copyfile(RESEARCH_DIR / "source_inventory.json", output / "source_inventory.json")
+            decision_dir = output / "table_review_decisions"
+            decision_dir.mkdir()
+            sentinel = decision_dir / "sentinel_test_decision.json"
+            sentinel.write_text('{"keep": true}\n', encoding="utf-8")
+            with patch.multiple(batch_generator, RESEARCH=output, BATCH_DIR=output / "table_review_batches"):
+                batch_generator.main()
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), '{"keep": true}\n')
 
     def test_no_production_feature_flag_is_enabled_for_research(self):
         for path in [BASE_DIR / "app.py", BASE_DIR / "hazard_engine.py", BASE_DIR / "hazard_priority.py"]:

@@ -743,6 +743,7 @@ def _cgs_public_evidence(dataset_id: str, evidence) -> Dict:
     provenance = payload.get("provenance") or {}
     return {
         "dataset_id": dataset_id,
+        "evidence_status": evidence.evidence_status,
         "map_layer_key": config["map_layer_key"],
         "dataset_name": provenance.get("dataset_name", ""),
         "checked": checked,
@@ -849,6 +850,7 @@ def _dam_inundation_public_evidence(result: Dict) -> Dict:
         meaning = "The selected point did not intersect a published boundary in the checked DWR/DSOD layer."
     return {
         "dataset_id": "dwr_dsod_dam_inundation_remote",
+        "evidence_status": result.get("data_status"),
         "map_layer_key": "dam-inundation",
         "dataset_name": "DSOD Approved Dam Inundation Boundaries",
         "checked": checked,
@@ -1130,6 +1132,8 @@ def _build_normalized_evidence(result: HazardResult) -> List[Dict]:
             details={
                 "matched_layers": result.matched_layers,
                 "public_claim_status": evidence.get("public_claim_status", ""),
+                "evidence_status": evidence.get("evidence_status"),
+                "limitations": evidence.get("limitations") or [],
             },
         ))
     if result.hazard_type == "wildfire" and not result.geospatial_evidence:

@@ -6,9 +6,8 @@
 {% block content %}
 <section class="sr-feedback-hero">
     <div class="container">
-        <span class="section-eyebrow">Contact and feedback</span>
-        <h1>Help improve StayReady</h1>
-        <p>Help improve StayReady by sharing feedback, reporting confusing information, or asking about community use.</p>
+        <h1>Contact and feedback</h1>
+        <p>Share what worked, flag a confusing result, or ask about using StayReady with your organization.</p>
         <div class="sr-emergency-notice" role="alert">
             <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
             <div>
@@ -23,11 +22,7 @@
 
 <section class="sr-feedback-section">
     <div class="container">
-        {% if submission_status in ["success", "organization_success"] %}
-        <div class="alert alert-success" role="status">
-            Thank you. Your message was received for review. StayReady does not monitor this form for emergencies.
-        </div>
-        {% elif submission_status in ["invalid", "organization_invalid"] %}
+        {% if submission_status in ["invalid", "organization_invalid"] %}
         <div class="alert alert-danger" role="alert">
             Please review the required fields and try again. No information was saved.
         </div>
@@ -41,6 +36,7 @@
         </div>
         {% endif %}
 
+        {% if submissions_enabled %}
         <div class="sr-feedback-grid">
             <article class="surface-card sr-feedback-card">
                 <span class="section-eyebrow">Product feedback</span>
@@ -130,6 +126,12 @@
             Read the <a href="{{ url_for('privacy_basics') }}">Privacy policy</a> and
             <a href="{{ url_for('terms') }}">Terms</a>.
         </p>
+        {% else %}
+        <div id="community-interest" class="surface-card sr-feedback-card">
+            <h2>Feedback and inquiries are temporarily unavailable</h2>
+            <p>You can still <a href="{{ url_for('sources') }}">find the agencies behind the maps</a> and <a href="{{ url_for('resources') }}">browse preparedness resources</a>.</p>
+        </div>
+        {% endif %}
     </div>
 </section>
 {% endblock %}

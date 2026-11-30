@@ -7,15 +7,17 @@ from app import app
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_mobile_map_layer_groups_use_compact_accessible_rail():
+def test_mobile_map_uses_a_disclosure_below_the_viewport():
     html = app.test_client().get("/map").get_data(as_text=True)
-    css = (ROOT / "static" / "css" / "stayready.css").read_text(encoding="utf-8")
+    css = (ROOT / "static" / "css" / "product.css").read_text(encoding="utf-8")
 
     assert 'class="sr-map-layer-groups" role="region"' in html
     assert 'aria-label="Map layer groups"' in html
-    assert "scroll-snap-type: inline proximity" in css
-    assert "overflow-x: auto" in css
-    assert "flex: 0 0 min(78vw, 250px)" in css
+    assert '<details class="sr-map-layer-panel" id="map-layer-panel" open>' in html
+    assert "layerPanel.open = desktopLayers.matches" in html
+    assert "@media (max-width: 850px)" in css
+    assert ".sr-map-layer-panel { grid-row: 2;" in css
+    assert 'id="map-pin-center"' in html
 
 
 def test_sitemap_contains_each_real_static_hazard_guide_only_once():

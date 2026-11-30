@@ -91,7 +91,7 @@ class SessionPrivacyTests(unittest.TestCase):
     def test_home_removes_sensitive_free_text_and_marks_household_fields_optional(self):
         html = self.client.get("/").get_data(as_text=True)
         self.assertNotIn('name="special_needs"', html)
-        self.assertIn("Optional household planning details", html)
+        self.assertIn("<summary>Household details <span>Optional</span></summary>", html)
         self.assertIn("Do not enter medical diagnoses", html)
 
     def test_privacy_page_discloses_geocoding_and_temporary_handling(self):
@@ -132,7 +132,8 @@ class SessionPrivacyTests(unittest.TestCase):
         )
         self.assertNotIn('lat: "{{ user_lat }}"', source)
         self.assertNotIn('lon: "{{ user_lon }}"', source)
-        self.assertIn("fetch(`/api/cgs-map-layer/${layerKey}`)", source)
+        self.assertIn("fetchMapLayer(`/api/cgs-map-layer/${layerKey}`)", source)
+        self.assertIn("fetchMapLayer('/api/dam-inundation-layer')", source)
 
 
 if __name__ == "__main__":

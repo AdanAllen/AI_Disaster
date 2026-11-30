@@ -1,4 +1,5 @@
 import os
+import re
 from functools import lru_cache
 from typing import Optional
 from urllib.parse import urlparse
@@ -18,14 +19,16 @@ def get_supabase_config_status() -> dict:
 
 
 def is_valid_project_url(url: str) -> bool:
-    parsed = urlparse(url)
-    if parsed.scheme != "https":
+    try:
+        parsed = urlparse(url)
+    except ValueError:
         return False
-    if not parsed.netloc.endswith(".supabase.co"):
-        return False
-    if parsed.path not in {"", "/"}:
-        return False
-    return True
+    return (
+        parsed.scheme == "https"
+        and bool(re.fullmatch(r"[a-z0-9-]+\.supabase\.co", parsed.netloc))
+        and parsed.path in {"", "/"}
+        and not (parsed.params or parsed.query or parsed.fragment)
+    )
 
 
 @lru_cache(maxsize=1)

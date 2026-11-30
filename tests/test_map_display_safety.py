@@ -1,5 +1,11 @@
 """Regression contracts for misleading map states found in resident audit."""
 from app import app
+
+
+def test_unknown_zip_has_no_fabricated_boundary():
+    response = app.test_client().get("/api/zip-boundary/00000")
+    assert response.status_code == 200
+    assert response.get_json()["features"] == []
 from testing_utils import set_test_resident_state
 
 

@@ -28,8 +28,7 @@ class UIFeedbackTests(unittest.TestCase):
 
         self.assertIn('class="skip-link"', html)
         self.assertNotIn("autofocus", html)
-        before_example_control = html.split("exampleAddressButton.addEventListener", 1)[0]
-        self.assertNotIn("addressInput.focus()", before_example_control)
+        self.assertNotIn("addressInput.focus()", html.split("form.addEventListener('submit'", 1)[0])
         self.assertLess(html.index('class="skip-link"'), html.index('id="address"'))
 
     def test_summary_has_scan_first_sections_and_plain_language_help(self):
@@ -44,11 +43,11 @@ class UIFeedbackTests(unittest.TestCase):
         })
         html = self.client.get("/risk_summary").get_data(as_text=True)
 
-        self.assertIn("Your main hazard picture", html)
-        self.assertIn("What deserves your attention", html)
+        self.assertIn('id="main-picture-title">Hazard findings', html)
+        self.assertIn('aria-label="Location and map check details"', html)
         self.assertIn("Official source details and all returned checks", html)
         self.assertIn("What StayReady cannot determine", html)
-        self.assertIn("Take one practical step now", html)
+        self.assertIn("Start with one step", html)
         self.assertIn("Update your progress", html)
         self.assertIn("FEMA flood zone X", html)
         self.assertIn("CGS Liquefaction Zones", html)

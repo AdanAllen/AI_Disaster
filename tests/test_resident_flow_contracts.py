@@ -1,7 +1,8 @@
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from app import app
+from app import EXAMPLE_ADDRESS, app
 
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -41,13 +42,11 @@ class ResidentFlowContractTests(unittest.TestCase):
 
     def test_public_example_uses_normal_address_selection_path(self):
         html = self.client.get("/").get_data(as_text=True)
-        home_script = (TEMPLATES_DIR / "home.html").read_text(encoding="utf-8")
-
-        self.assertIn("Oakland City Hall’s public civic address", html)
-        self.assertIn("1 Frank H Ogawa Plz, Oakland, CA 94612", home_script)
-        self.assertIn("candidateInput.value = '';", home_script)
-        self.assertIn("addressInput.dispatchEvent(new Event('input'", home_script)
-        self.assertNotIn("exampleAddressButton.addEventListener('click', function() {\n            form.submit", home_script)
+        self.assertIn("Try Oakland City Hall", html)
+        self.assertIn('form="example-location-form"', html)
+        with patch("app.resolve_address_input", side_effect=ValueError) as resolve:
+            self.client.post("/form", data={"example_location": "oakland-city-hall"})
+        resolve.assert_called_once_with(EXAMPLE_ADDRESS, "")
 
     def test_first_action_progress_is_local_private_and_resettable(self):
         summary = (TEMPLATES_DIR / "_risk_summary_reference.html").read_text(encoding="utf-8")
@@ -88,12 +87,13 @@ class ResidentFlowContractTests(unittest.TestCase):
 
         self.assertIn("logo-mark-96.png", base)
         self.assertNotIn("filename='logo-mark.png'", base)
-        self.assertIn("stayready-civic-skyline-720.jpg", home)
-        self.assertIn("stayready-civic-skyline-1200.jpg", home)
-        self.assertIn('width="1200" height="539"', home)
+        self.assertIn("maps/alameda-relief.webp", home)
+        self.assertIn('width="929" height="691"', home)
         self.assertIn('fetchpriority="high"', home)
+        self.assertIn("Terrain context", home)
+        self.assertIn("County boundary", home)
         self.assertLess((BASE_DIR / "static" / "logo-mark-96.png").stat().st_size, 50_000)
-        self.assertLess((BASE_DIR / "static" / "stayready-civic-skyline-1200.jpg").stat().st_size, 150_000)
+        self.assertLess((BASE_DIR / "static" / "maps" / "alameda-relief.webp").stat().st_size, 65_000)
 
 
 if __name__ == "__main__":

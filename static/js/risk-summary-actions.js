@@ -18,6 +18,17 @@
                 window.print();
             });
         }
+        const followUp = document.querySelector('details.sr-follow-up-actions');
+        if (followUp) {
+            let wasOpen = followUp.open;
+            window.addEventListener('beforeprint', () => {
+                wasOpen = followUp.open;
+                followUp.open = true;
+            });
+            window.addEventListener('afterprint', () => {
+                followUp.open = wasOpen;
+            });
+        }
 
         if (!planner) {
             return;

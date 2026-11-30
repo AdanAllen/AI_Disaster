@@ -1,176 +1,45 @@
 {% extends "base.html" %}
 
-{% block title %}About StayReadyNow | Independent Alameda County Preparedness Tool{% endblock %}
-{% block meta_description %}Learn about StayReadyNow, an independent educational Alameda County preparedness project, not an official government site or emergency service.{% endblock %}
-
-{% block head %}
-<style>
-    .about-hero {
-        padding: 5rem 0 3rem;
-        background: linear-gradient(135deg, #14324f, #2a6f97);
-        color: white;
-    }
-
-    .about-hero p {
-        max-width: 48rem;
-        color: rgba(255, 255, 255, 0.9);
-    }
-
-    .about-section {
-        padding: 4rem 0;
-    }
-
-    .about-card,
-    .milestone-card,
-    .value-card {
-        background: rgba(255, 255, 255, 0.96);
-        border: 1px solid #d8e4ec;
-        border-radius: 24px;
-        box-shadow: 0 18px 42px rgba(16, 37, 61, 0.08);
-    }
-
-    .about-card,
-    .value-card,
-    .milestone-card {
-        padding: 1.75rem;
-    }
-
-    .founder-panel {
-        background: linear-gradient(180deg, #ffffff 0%, #f4f8fb 100%);
-    }
-
-    .founder-mark {
-        width: 5rem;
-        height: 5rem;
-        border-radius: 20px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        background: linear-gradient(145deg, #163b5d, #2a6f97);
-        color: white;
-        font-size: 2rem;
-        box-shadow: 0 14px 28px rgba(22, 59, 93, 0.18);
-        margin-bottom: 1rem;
-    }
-
-    .milestone-card h3,
-    .about-card h2,
-    .value-card h3 {
-        color: #203244;
-        font-weight: 800;
-    }
-
-    .value-card {
-        height: 100%;
-    }
-
-    .value-icon {
-        color: #2a6f97;
-        font-size: 1.8rem;
-        margin-bottom: 0.9rem;
-    }
-</style>
-{% endblock %}
+{% block title %}About StayReadyNow | Alameda County Disaster Preparedness{% endblock %}
+{% block meta_description %}Learn how StayReadyNow uses official hazard maps and local mitigation plans to help Alameda County households prepare.{% endblock %}
 
 {% block content %}
 <section class="about-hero">
-    <div class="container">
-        <span class="section-eyebrow text-white-50">About The Project</span>
-        <h1 class="display-4 fw-bold mb-3">Local information. Clear explanations. Practical preparation.</h1>
-        <p class="lead mb-0">Stay Ready Now is an independent educational project built to make disaster risk easier to understand. It is not an official government site or emergency service.</p>
+    <div class="container sr-about-hero">
+        <div>
+            <h1>Preparedness<br><em>starts close to home.</em></h1>
+            <p>StayReadyNow helps people in Alameda County understand local hazards and make a plan for their household.</p>
+        </div>
+        <aside class="sr-about-award" aria-labelledby="about-recognition">
+            <i class="fa-solid fa-award" aria-hidden="true"></i>
+            <h2 id="about-recognition">2025 Congressional App Challenge winner</h2>
+            <p>California’s 12th Congressional District</p>
+            <a href="https://www.congressionalappchallenge.us/25-CA12/">Read the official award announcement <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+        </aside>
     </div>
 </section>
 
-<section class="about-section">
-    <div class="container">
-        <div class="about-card founder-panel">
-            <div class="row g-4 align-items-center">
-                <div class="col-lg-4">
-                    <div class="founder-mark">
-                        <i class="fas fa-user-graduate"></i>
-                    </div>
-                    <h2 class="h3 mb-2">Adan J Allen</h2>
-                    <p class="text-muted mb-0">Founder, developer, and Alameda County builder focused on creating technology that serves people in moments when clarity matters most.</p>
-                </div>
-                <div class="col-lg-8">
-                    <span class="section-eyebrow">Why This Exists</span>
-                    <p class="mb-3">The project started from a simple problem: hazard information often exists, but it is hard for families to interpret quickly. Maps can be technical. Preparedness guidance can feel generic. Local planning documents can be important but inaccessible.</p>
-                    <p class="mb-3">StayReady brings available agency maps and reviewed local planning information together. Enter a location, read the findings and their limits, then choose a practical action. Source links let you check where information came from.</p>
-                    <p class="mb-0">The goal is not just to display data. The goal is to help someone know what deserves attention and what to do next.</p>
-                </div>
-            </div>
-        </div>
+<div class="container sr-about-content">
+    <div class="sr-about-story">
+        <section aria-labelledby="about-origin">
+            <h2 id="about-origin">Why StayReady exists</h2>
+            <p>A school fire-safety assembly prompted Adan Allen to ask how families could find and act on local preparedness information. Through The Hidden Genius Project, he built StayReady to bring agency maps, local mitigation plans, and household guidance together.</p>
+            <p>After winning the Congressional App Challenge for his district, Adan presented StayReady at House of Code in Washington, D.C. The project has since grown to cover civic test locations across Alameda County, including unincorporated communities.</p>
+        </section>
+        <section class="sr-about-method" aria-labelledby="about-method">
+            <h2 id="about-method">How a location check works</h2>
+            <ol>
+                <li><strong>Resolve the location</strong><span>Alameda County address points and jurisdiction boundaries identify the selected location. A bounded ArcGIS lookup can help when a county address match is unavailable.</span></li>
+                <li><strong>Check available hazard sources</strong><span>StayReady compares the point with individual agency layers, including FEMA flood zones, CAL FIRE fire hazard zones, and California Geological Survey seismic zones. Each check shows its source, coverage, and gaps.</span></li>
+                <li><strong>Choose a practical step</strong><span>When reviewed local hazard mitigation plans cover the location, their context appears alongside relevant steps based on the findings and any household details you provided.</span></li>
+            </ol>
+            <a href="{{ url_for('sources') }}">Review datasets and methods <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+        </section>
     </div>
-</section>
-
-<section class="about-section pt-0">
-    <div class="container">
-        <div class="row g-4">
-            <div class="col-lg-4">
-                <div class="value-card">
-                    <div class="value-icon"><i class="fas fa-map-location-dot"></i></div>
-                    <h3 class="h5 mb-3">Local by design</h3>
-                    <p class="mb-0 text-muted">The app is grounded in Alameda County and uses Oakland hazard context where that planning data is most meaningful.</p>
-                </div>
-            </div>
-            <div class="col-lg-4">
-                <div class="value-card">
-                    <div class="value-icon"><i class="fas fa-route"></i></div>
-                    <h3 class="h5 mb-3">Guided experience</h3>
-                    <p class="mb-0 text-muted">Start with an address, read a plain-language summary, and explore the map when you want more detail.</p>
-                </div>
-            </div>
-            <div class="col-lg-4">
-                <div class="value-card">
-                    <div class="value-icon"><i class="fas fa-people-group"></i></div>
-                    <h3 class="h5 mb-3">Built for households</h3>
-                    <p class="mb-0 text-muted">The product is meant to feel useful to an everyday resident, not only to someone already fluent in emergency planning language.</p>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<section class="about-section pt-0">
-    <div class="container">
-        <div class="row g-4">
-            <div class="col-lg-6">
-                <div class="milestone-card h-100">
-                    <span class="section-eyebrow">Community Context</span>
-                    <h3 class="h4 mb-3">Built through a community-centered lens</h3>
-                    <p class="mb-3 text-muted">This project reflects the belief that emergency technology should feel understandable, respectful, and practical for the people who may rely on it under stress.</p>
-                    <p class="mb-0 text-muted">That means better copy, clearer navigation, stronger defaults, and a product flow that helps people keep moving instead of getting lost between features.</p>
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <div class="milestone-card h-100">
-                    <span class="section-eyebrow">Hidden Genius Project</span>
-                    <h3 class="h4 mb-3">Technology with purpose</h3>
-                    <p class="mb-3 text-muted">Stay Ready Now was developed in the spirit of building technology that creates positive local impact, strengthens communities, and turns technical skill into something public-facing and useful.</p>
-                    <p class="mb-0 text-muted">The project’s direction is shaped by the idea that good software is not just functional. It should help people feel more prepared and more capable.</p>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<section class="about-section pt-0">
-    <div class="container">
-        <div class="about-card">
-            <div class="row g-4 align-items-center">
-                <div class="col-lg-8">
-                    <span class="section-eyebrow">Explore The Product</span>
-                    <h2 class="h3 mb-3">Start with the place you care about</h2>
-                    <p class="mb-0 text-muted">Start with the location form, continue into hazard findings, then use the optional map and preparedness guides for more detail.</p>
-                </div>
-                <div class="col-lg-4">
-                    <div class="d-grid gap-2">
-                        <a class="btn btn-primary" href="{{ url_for('home') }}">Check an address</a>
-                        <a class="btn btn-outline-secondary" href="{{ url_for('map') }}">Explore the map</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
+    <aside class="sr-about-limits" aria-labelledby="about-limits">
+        <h2 id="about-limits">Use it for preparedness</h2>
+        <p>StayReady is an independent educational project. The maps describe published zones and planning scenarios. Building condition, individual vulnerability, and future damage require other sources. For emergencies, follow <a href="https://www.acalert.org/">AC Alert</a> and local authorities. Call 911 if you are in immediate danger.</p>
+        <a class="btn btn-primary" href="{{ url_for('home') }}#get-started">Check an address</a>
+    </aside>
+</div>
 {% endblock %}

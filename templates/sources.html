@@ -6,24 +6,64 @@
 {% block content %}
 <div class="sr-page">
 <header class="sr-sources-hero">
-    <div class="container">
-        <span class="section-eyebrow">Data sources and methods</span>
-        <h1>Know where your information comes from</h1>
-        <p>
-            Explore the official public map layers, guidance, and local plans used by StayReady, an independent educational tool.
-            Each entry explains what the source supports, where it applies, and what still needs review.
-        </p>
-        <div class="sr-sources-stats" aria-label="Source registry summary">
-            <div><strong>{{ counts.registered }}</strong><span>registered sources</span></div>
-            <div><strong>{{ counts.mapped }}</strong><span>mapped data sources</span></div>
-            <div><strong>{{ counts.guidance }}</strong><span>guidance sources</span></div>
-            <div><strong>{{ counts.jurisdictions }}</strong><span>jurisdictions in the registry</span></div>
+    <div class="container sr-source-hero-grid">
+        <div>
+            <h1>Data sources and methods</h1>
+            <p>Find the public maps, local plans, and guidance behind StayReady. See what each source covers and how we review it before use.</p>
         </div>
+        <nav aria-label="On this page" class="sr-source-contents">
+            <a href="#mapped-registry-title">Map datasets <i class="fa-solid fa-arrow-down" aria-hidden="true"></i></a>
+            <a href="#source-registry-title">Search sources <i class="fa-solid fa-arrow-down" aria-hidden="true"></i></a>
+            <a href="#plan-coverage-title">Local plans <i class="fa-solid fa-arrow-down" aria-hidden="true"></i></a>
+        </nav>
     </div>
 </header>
 
 <div class="sr-sources-main">
     <div class="container">
+        <section class="sr-plan-coverage" aria-labelledby="mapped-registry-title">
+            <div class="sr-sources-section-heading">
+                <div>
+                    <h2 id="mapped-registry-title">Map datasets</h2>
+                    <p>StayReady publishes a map dataset in production after a named reviewer approves the exact edition.</p>
+                </div>
+                <span class="sr-plan-count">{{ mapped_dataset_registry|length }} datasets</span>
+            </div>
+            <div class="sr-plan-list">
+                {% for dataset in mapped_dataset_registry %}
+                <details class="sr-plan-item">
+                    <summary>
+                        <span>
+                            <strong>{{ dataset.dataset_name }}</strong>
+                            <small>{{ dataset.agency }}</small>
+                        </span>
+                        <span class="sr-source-status sr-source-status-{{ 'reviewed' if dataset.status == 'verified' else 'pending' }}">
+                            {{ 'Pending review' if dataset.status == 'provisional' else dataset.status|replace('_', ' ')|title }}
+                        </span>
+                    </summary>
+                    <div class="sr-plan-item-body">
+                        <dl class="sr-source-facts">
+                            <div><dt>Edition</dt><dd>{{ dataset.edition or 'Not recorded' }}</dd></div>
+                            <div><dt>Source checked</dt><dd>{{ dataset.source_checked_at or 'Not recorded' }}</dd></div>
+                            <div><dt>Dataset effective</dt><dd>{{ dataset.effective_date or 'Not verified' }}</dd></div>
+                            <div><dt>Human reviewed</dt><dd>{% if dataset.human_reviewer %}{{ dataset.human_reviewer }} · {{ dataset.human_reviewed_at }}{% else %}Not approved{% endif %}</dd></div>
+                        </dl>
+                        <div>
+                            <h3>Permitted claim</h3>
+                            <p>{{ dataset.permitted_public_claim or dataset.intended_claim }}</p>
+                            <h3>Prohibited claims</h3>
+                            <ul>{% for claim in dataset.prohibited_claims %}<li>{{ claim }}</li>{% endfor %}</ul>
+                        </div>
+                        <a class="sr-source-link" href="{{ dataset.authoritative_landing_url }}" target="_blank" rel="noopener noreferrer">
+                            Open authoritative source <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                        </a>
+                    </div>
+                </details>
+                {% endfor %}
+            </div>
+        </section>
+
+        <div class="sr-sources-reference">
         <section class="sr-sources-explainer" aria-labelledby="sources-reading-title">
             <div>
                 <span class="section-eyebrow">How to read this page</span>
@@ -64,53 +104,11 @@
             </div>
         </section>
 
-        <section class="sr-plan-coverage" aria-labelledby="mapped-registry-title">
-            <div class="sr-sources-section-heading">
-                <div>
-                    <span class="section-eyebrow">Mapped dataset registry</span>
-                    <h2 id="mapped-registry-title">Which map datasets are ready to use?</h2>
-                    <p>Provisional datasets are withheld in production until a named reviewer approves the exact edition.</p>
-                </div>
-                <span class="sr-plan-count">{{ mapped_dataset_registry|length }} datasets</span>
-            </div>
-            <div class="sr-plan-list">
-                {% for dataset in mapped_dataset_registry %}
-                <details class="sr-plan-item">
-                    <summary>
-                        <span>
-                            <strong>{{ dataset.dataset_name }}</strong>
-                            <small>{{ dataset.agency }}</small>
-                        </span>
-                        <span class="sr-source-status sr-source-status-{{ 'reviewed' if dataset.status == 'verified' else 'pending' }}">
-                            {{ dataset.status|replace('_', ' ')|title }}
-                        </span>
-                    </summary>
-                    <div class="sr-plan-item-body">
-                        <dl class="sr-source-facts">
-                            <div><dt>Edition</dt><dd>{{ dataset.edition or 'Not recorded' }}</dd></div>
-                            <div><dt>Source checked</dt><dd>{{ dataset.source_checked_at or 'Not recorded' }}</dd></div>
-                            <div><dt>Dataset effective</dt><dd>{{ dataset.effective_date or 'Not verified' }}</dd></div>
-                            <div><dt>Human reviewed</dt><dd>{% if dataset.human_reviewer %}{{ dataset.human_reviewer }} · {{ dataset.human_reviewed_at }}{% else %}Not approved{% endif %}</dd></div>
-                        </dl>
-                        <div>
-                            <h3>Permitted claim</h3>
-                            <p>{{ dataset.permitted_public_claim or dataset.intended_claim }}</p>
-                            <h3>Prohibited claims</h3>
-                            <ul>{% for claim in dataset.prohibited_claims %}<li>{{ claim }}</li>{% endfor %}</ul>
-                        </div>
-                        <a class="sr-source-link" href="{{ dataset.authoritative_landing_url }}" target="_blank" rel="noopener noreferrer">
-                            Open authoritative source <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>
-                        </a>
-                    </div>
-                </details>
-                {% endfor %}
-            </div>
-        </section>
+        </div>
 
         <section class="sr-sources-registry" aria-labelledby="source-registry-title">
             <div class="sr-sources-section-heading">
                 <div>
-                    <span class="section-eyebrow">Source registry</span>
                     <h2 id="source-registry-title">Browse data and guidance</h2>
                     <p>Search by agency, hazard, place, or source name.</p>
                 </div>

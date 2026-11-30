@@ -57,6 +57,8 @@ class SourceRegistryPresentationTests(unittest.TestCase):
         self.assertEqual(payload["counts"]["jurisdictions"], 15)
         self.assertEqual(len(payload["sources"]), 15)
         self.assertEqual(len(payload["local_plan_groups"]), 11)
+        fema = next(source for source in payload["sources"] if source["source_id"] == "fema_nfhl")
+        self.assertIn("fema", fema["search_text"].split())
 
     def test_shared_local_plans_are_grouped_once(self):
         groups = {group["plan_group"]: group for group in local_plan_groups_payload()}

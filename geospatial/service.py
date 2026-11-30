@@ -12,6 +12,7 @@ from geospatial.models import (
     GeospatialEvidence,
 )
 from geospatial.registry import DatasetRegistry, DatasetRegistryError, get_default_registry
+from state_store import shared_state_is_required
 
 
 VERIFIED_DATASETS_ENV = "STAYREADY_REQUIRE_VERIFIED_DATASETS"
@@ -24,7 +25,7 @@ WITHHELD_MESSAGE = (
 
 def verified_datasets_required() -> bool:
     """Return whether public evidence is limited to human-verified editions."""
-    return (os.getenv(VERIFIED_DATASETS_ENV) or "").strip() == "1"
+    return shared_state_is_required() or (os.getenv(VERIFIED_DATASETS_ENV) or "").strip() == "1"
 
 
 class GeospatialEvidenceService:
@@ -51,8 +52,13 @@ class GeospatialEvidenceService:
         if dataset is None:
             raise DatasetRegistryError(f"Dataset is not registered: {dataset_id}")
         verified_only = verified_datasets_required()
-        publishable = not verified_only or dataset.status == "verified"
-        if not publishable:
+        publishable = dataset.status == "verified" or (
+            not verified_only and dataset.status == "provisional"
+        )
+        if dataset.status not in {"verified", "provisional"}:
+            publication_status = "dataset_unavailable"
+            message = "This dataset edition is unavailable for publication."
+        elif not publishable:
             publication_status = WITHHELD_PUBLICATION_STATUS
             message = WITHHELD_MESSAGE
         elif dataset.status == "verified":

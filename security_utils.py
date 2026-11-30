@@ -159,9 +159,10 @@ def _consume_shared_limit(name, client, limit, window_seconds):
     opaque_client = hashlib.sha256(client.encode()).hexdigest()[:24]
     key = f"stayready:rate:{name}:{opaque_client}:{bucket}"
     try:
-        current = redis_client.incr(key)
-        if current == 1:
-            redis_client.expire(key, window_seconds + 2)
+        with redis_client.pipeline() as pipe:
+            pipe.incr(key)
+            pipe.expire(key, window_seconds + 2, nx=True)
+            current, _ = pipe.execute()
         return current <= limit
     except Exception:
         return None

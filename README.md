@@ -12,6 +12,7 @@ evacuation, engineering, insurance, or real-estate disclosure service.
 
 - Live preview: [stayreadynow.org](https://stayreadynow.org)
 - Release status: [`data/release_approvals.json`](data/release_approvals.json)
+- [Staging, release and rollback checklist](docs/release-checklist.md)
 - Launch criteria: [`docs/customer-ready-implementation.md`](docs/customer-ready-implementation.md)
 - Security and privacy posture: [`SECURITY.md`](SECURITY.md)
 
@@ -84,9 +85,8 @@ human approval. See
   addresses, coordinates, ZIP codes, household selections, and email addresses
 - **Hosting:** Render blueprints for preview/staging, plus scheduled source-change
   monitoring
-- **Quality:** 393 automated tests across location resolution, evidence safety,
-  privacy, security, accessibility contracts, performance, SEO, and release
-  governance
+- **Quality:** Automated tests cover location resolution, evidence safety,
+  privacy, security, accessibility contracts, performance, SEO, and release governance.
 
 Important modules:
 
@@ -107,7 +107,7 @@ Important modules:
 
 Requirements:
 
-- Python 3.11+
+- Python 3.12 (matches CI and Render)
 - A virtual environment
 - Optional Redis, Supabase, and ArcGIS credentials for their related workflows
 
@@ -119,12 +119,40 @@ cp .env.example .env
 python app.py
 ```
 
-Open `http://127.0.0.1:5000`. Development works without third-party credentials,
-but credential-dependent fallbacks and hosted shared-state behavior will remain
-unavailable.
+Open `http://127.0.0.1:5000`. County address and boundary lookups use public
+services. Local development previews provisional layers and uses a temporary
+filesystem cache when Redis is unset. Feedback and updates require a configured
+Supabase backend. Use Oakland City Hall for a live public example.
+
+| Environment variable | Purpose |
+| --- | --- |
+| `DEPLOYMENT_ENV` | `development`, `staging`, or `production`. Hosted environments require Redis and reviewed map editions. |
+| `FLASK_SECRET_KEY` | Stable server-side secret shared by all workers. Use at least 32 characters for staging and production. |
+| `REDIS_URL` | Optional for local development. Required in staging and production. Use the Render Key Value internal connection string. |
+| `STAYREADY_REQUIRE_VERIFIED_DATASETS` | Set to `1` to simulate verified-only behavior locally. Render and deployed environments enforce this policy. |
+| `ARCGIS_GEOCODING_TOKEN` | Optional server credential for bounded World Geocoding fallback. County address points work independently. |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Optional project URL and backend secret for feedback, organization inquiries, and the update list. |
+| `SUPABASE_ENABLED`, `SUPABASE_ANON_KEY` | Optional legacy official-data reader. Feedback and update signups use the server-side credential above. |
+
+To exercise Redis locally, run `redis-server --bind 127.0.0.1` and set
+`REDIS_URL=redis://127.0.0.1:6379/0`. Use a dedicated disposable Redis instance
+for outage tests. To rebuild the FEMA and CAL FIRE display overlays, run
+`python scripts/preprocess_fema_flood.py` and
+`python scripts/preprocess_calfire_wildfire.py` from the repository root.
+The builds use the committed local source files. Simplified ZIP overlays are
+for display. Address checks use their registered evidence sources.
 
 Never use a real residential address in screenshots, issues, test fixtures, or
 portfolio demonstrations. Use a public civic location or a documented fixture.
+
+## Frontend assets
+
+The homepage terrain preview is a local WebP with the Alameda County outline
+from `static/countbound.geojson`. It uses [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
+and [their underlying data sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+The image is geographic context for the public Oakland City Hall example.
+Hazard overlays use the separate verified-only policy. DM Sans and Instrument
+Serif are self-hosted under the SIL Open Font License in `static/fonts/`.
 
 ## Verify changes
 
@@ -134,6 +162,7 @@ ruff check . --select E9,F63,F7,F82
 pip-audit -r requirements.txt
 python scripts/verify_evidence_gold_set.py --no-write
 python scripts/validate_release.py
+python scripts/check_location_acceptance.py --live
 ```
 
 The public-beta gate is intentionally separate:
@@ -171,6 +200,11 @@ release. The planned public beta also requires:
 - an independent WCAG 2.2 AA audit with critical and serious findings closed;
 - confirmed credentials, monitoring, rollback, and shared state; and
 - an authorized staged rollout.
+
+The deployment probe `/api/ready` reports critical state and artifact checks.
+`/api/health` reports liveness and whether optional submission credentials look
+valid. See the [release checklist](docs/release-checklist.md) for dashboard setup,
+troubleshooting and rollback.
 
 The canonical status record is
 [`data/release_approvals.json`](data/release_approvals.json). Only real evidence

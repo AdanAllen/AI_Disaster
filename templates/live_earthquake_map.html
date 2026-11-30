@@ -1,19 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Live Earthquake Map - Stay Ready Now{% endblock %}
+{% block title %}Recent Bay Area Earthquakes | StayReadyNow{% endblock %}
 {% block meta_description %}View recent earthquake activity separately from Alameda County long-term fault, liquefaction, and shaking preparedness context.{% endblock %}
 
 {% block content %}
 <section class="py-5">
-    <div class="row justify-content-center">
-        <div class="col-lg-9">
-            <div class="card border-0 shadow-sm">
-                <div class="card-body p-4 p-md-5">
-                    <h1 class="h3 fw-bold mb-3">Live Earthquake Map</h1>
-                    <p class="lead mb-2">This page is under development. Live-feed status is separate from long-term hazard context.</p>
-                    <p class="text-muted mb-0">Live map data may be temporarily unavailable. The hazard findings summary labels every check that was not completed.</p>
-                </div>
+    <div class="container">
+        <article class="surface-card p-4 p-lg-5 mx-auto sr-policy-card">
+            <h1>Recent Bay Area earthquakes</h1>
+            <p>Open the hazard map and turn on <strong>Recent Bay Area Earthquakes</strong> to see recent USGS observations. Long-term fault and shaking information is available in the preparedness guide.</p>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-primary" href="{{ url_for('map') }}">Open the hazard map</a>
+                <a class="btn btn-outline-primary" href="{{ url_for('hazard_detail', name='earthquake') }}">Earthquake preparedness guide</a>
             </div>
-        </div>
+        </article>
     </div>
 </section>
 {% endblock %}

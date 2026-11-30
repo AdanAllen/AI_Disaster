@@ -1,10 +1,11 @@
 import os
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import app as stayready
-from state_store import create_ephemeral_store, shared_state_is_required, store_backend_name
+from state_store import create_ephemeral_store, shared_state_is_required, store_backend_name, store_is_ready
 from testing_utils import set_test_resident_state
 
 
@@ -93,6 +94,28 @@ class SharedStateDeploymentTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 503)
         self.assertFalse(response.get_json()["checks"]["shared_state"])
+
+    def test_readiness_fails_when_required_display_manifest_is_missing(self):
+        with patch.object(stayready, "REQUIRED_LOCAL_ARTIFACTS", ("missing-file.geojson",)):
+            response = stayready.app.test_client().get("/api/ready")
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(response.get_json()["checks"]["required_local_artifacts"])
+
+    def test_concurrent_readiness_probes_use_independent_keys(self):
+        from threading import Barrier
+
+        barrier = Barrier(2, timeout=3)
+        values = {}
+
+        def set_value(key, value, timeout):
+            values[key] = value
+            barrier.wait()
+            return True
+
+        store = Mock(set=set_value, get=values.get, delete=values.pop)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            self.assertEqual(list(executor.map(store_is_ready, (store, store))), [True, True])
+        self.assertFalse(values)
 
 
 class PersonalizedResponsePrivacyTests(unittest.TestCase):

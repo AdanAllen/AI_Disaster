@@ -1,15 +1,17 @@
-from flask import Flask, flash, g, render_template, request, redirect, url_for, session, jsonify
+from flask import Flask, abort, flash, g, render_template, request, redirect, url_for, session, jsonify
 import csv
 import json
 import os
+import posixpath
 import requests
 from dotenv import load_dotenv
-import resource
 from shapely.geometry import Point, mapping, shape
 from jinja2 import TemplateNotFound
 import logging
 from flask import send_from_directory
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFError, CSRFProtect
+from redis.exceptions import RedisError
+from werkzeug.exceptions import HTTPException
 import re
 import secrets
 from copy import deepcopy
@@ -37,7 +39,7 @@ from feedback_forms import (
     UpdateInterestForm,
 )
 from geospatial.registry import DatasetRegistryError, get_default_registry
-from geospatial.service import GeospatialEvidenceService
+from geospatial.service import GeospatialEvidenceService, verified_datasets_required
 from hazard_guide import build_hazard_detail_guide, build_hazard_library
 from hazard_engine import build_hazard_results, merge_structured_result
 from location_service import location_from_session
@@ -132,6 +134,23 @@ UPDATE_CONSENT_VERSION = "2026-06-11"
 MAX_WILDFIRE_MAP_RESPONSE_BYTES = 4_000_000
 MAX_WILDFIRE_SLICE_BYTES = 1_000_000
 MAX_FAULT_MAP_RESPONSE_BYTES = 2_500_000
+EXAMPLE_ADDRESS = "1 Frank H Ogawa Plz, Oakland, CA 94612"
+MAP_DATA_FILES = frozenset(name.casefold() for name in (
+    "FldHaz.geojson", "FemaFirmPanels.geojson", "FireHaz.geojson",
+    "FireHazSRA.geojson", "FireHazLRARecommended.geojson",
+    "FireResponsibilityAreas.geojson", "Fault_lines.Geojson",
+))
+REQUIRED_LOCAL_ARTIFACTS = (
+    "static/zipbound.geojson",
+    "static/countbound.geojson",
+    "static/zip_risk_scores.csv",
+    "static/FemaFirmPanels.geojson",
+    "static/FireResponsibilityAreas.geojson",
+    "static/FireHazSRA.geojson",
+    "static/FireHazLRARecommended.geojson",
+    "static/processed/flood_by_zip/manifest.json",
+    "static/processed/wildfire_by_zip/manifest.json",
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -153,7 +172,12 @@ def apply_security_headers(response):
         "https://earthquake.usgs.gov; report-uri /api/csp-report"
     )
     personalized_response = (
-        request.endpoint == "risk_summary"
+        request.endpoint in {
+            "risk_summary", "location_suggestions", "address_suggestions", "search_address",
+            "location_resolve", "location_reverse", "api_explain_hazard",
+            "api_cgs_map_layer", "api_dam_inundation_layer", "api_wildfire_zones",
+            "api_flood_zones", "api_hazards", "api_hazard", "api_top_risks",
+        }
         or bool(getattr(g, "contains_resident_location", False))
     )
     if request.endpoint == "static" and response.status_code in {200, 304}:
@@ -170,13 +194,29 @@ def apply_security_headers(response):
         response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
     if IS_DEPLOYED:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if request.endpoint in {"api_ready", "api_health"}:
+        response.headers["Cache-Control"] = "no-store"
+    if request.endpoint == "location_suggestions" and request.method == "GET":
+        response.headers["Deprecation"] = "true"
     return response
 
 
 @app.before_request
 def protect_state_changes():
     if request.method in {"POST", "PUT", "PATCH", "DELETE"} and not app.testing:
-        csrf.protect()
+        csrf.protect(apply_exemptions=True)
+
+
+@app.before_request
+def protect_dataset_assets():
+    if request.endpoint != "static" or not verified_datasets_required():
+        return
+    filename = posixpath.normpath(request.view_args["filename"]).casefold()
+    if filename in MAP_DATA_FILES or filename.startswith((
+        "processed/flood_by_zip/", "processed/wildfire_by_zip/",
+    )):
+        # These are inputs to the reviewed map API, not public downloads.
+        abort(404)
 
 DATA_SOURCES = [
     {
@@ -392,20 +432,28 @@ def normalize_user_profile(payload=None):
 def get_resident_state():
     """Return short-lived server-side result state referenced by an opaque cookie token."""
     token = session.get(RESULT_TOKEN_SESSION_KEY)
-    if not token:
+    if not token or getattr(g, "state_unavailable", False):
         return {}
-    state = RESIDENT_STATE_CACHE.get(token)
+    try:
+        state = RESIDENT_STATE_CACHE.get(token)
+    except (RedisError, OSError):
+        g.state_unavailable = True
+        logger.warning("Saved resident state is temporarily unavailable.")
+        return {}
     return dict(state) if isinstance(state, dict) else {}
 
 
 def save_resident_state(state):
     """Rotate the opaque browser token and store resident data only in ephemeral server state."""
     previous_token = session.get(RESULT_TOKEN_SESSION_KEY)
-    if previous_token:
-        RESIDENT_STATE_CACHE.delete(previous_token)
-
     token = secrets.token_urlsafe(24)
-    RESIDENT_STATE_CACHE.set(token, dict(state), timeout=RESIDENT_STATE_TTL_SECONDS)
+    if not RESIDENT_STATE_CACHE.set(token, dict(state), timeout=RESIDENT_STATE_TTL_SECONDS):
+        raise RedisError("Resident state was not saved.")
+    if previous_token:
+        try:
+            RESIDENT_STATE_CACHE.delete(previous_token)
+        except (RedisError, OSError):
+            logger.warning("Previous resident state could not be removed before expiry.")
     session.clear()
     session[RESULT_TOKEN_SESSION_KEY] = token
     return token
@@ -414,11 +462,12 @@ def save_resident_state(state):
 def save_location_candidate(candidate):
     """Store candidate coordinates server-side; the browser receives only an opaque ID."""
     key = f"location-candidate:{candidate.candidate_id}"
-    RESIDENT_STATE_CACHE.set(
+    if not RESIDENT_STATE_CACHE.set(
         key,
         candidate.stored_payload(),
         timeout=LOCATION_CANDIDATE_TTL_SECONDS,
-    )
+    ):
+        raise RedisError("Location candidate was not saved.")
     return candidate.candidate_id
 
 
@@ -435,7 +484,7 @@ def get_location_candidate(candidate_id):
 
 
 def save_resolved_location(resolved, extra_state=None):
-    """Persist the full internal location contract for no more than 30 minutes."""
+    """Persist the internal location contract with a 30-minute inactivity timeout."""
     state = {
         "zip_code": resolved.zip_code,
         "lat": resolved.latitude,
@@ -469,8 +518,11 @@ def update_resident_state(updates):
         return False
     state.update(updates)
     token = session.get(RESULT_TOKEN_SESSION_KEY)
-    RESIDENT_STATE_CACHE.set(token, state, timeout=RESIDENT_STATE_TTL_SECONDS)
-    return True
+    try:
+        return bool(RESIDENT_STATE_CACHE.set(token, state, timeout=RESIDENT_STATE_TTL_SECONDS))
+    except (RedisError, OSError):
+        logger.warning("Saved resident state could not be updated.")
+        return False
 
 
 def set_form_error(message):
@@ -1058,26 +1110,23 @@ def canonicalize_geocoded_address(input_address, geocoder_address, verified_zip)
 
 # --- County-authoritative location compatibility helpers ---
 def geocode_zip(zip_code):
-    """Return the local ZIP polygon centroid without contacting a geocoder."""
+    """Return a representative point of the local ZIP polygon when available."""
     try:
-        with open(os.path.join(BASE_DIR, "static", "zipbound.geojson"), "r", encoding="utf-8") as file:
-            payload = json.load(file)
-        for feature in payload.get("features", []):
-            properties = feature.get("properties") or {}
-            value = next(
-                (
-                    properties.get(field)
-                    for field in ("ZCTA5CE10", "ZIP", "ZIPCODE", "zip_code", "ZIP_CODE")
-                    if properties.get(field)
-                ),
-                None,
-            )
-            if str(value or "") == str(zip_code):
-                center = shape(feature["geometry"]).representative_point()
-                return center.y, center.x
+        boundary = get_zip_boundary(zip_code)
+        if boundary:
+            center = shape(boundary["features"][0]["geometry"]).representative_point()
+            return center.y, center.x
     except Exception:
         logger.exception("Local ZIP centroid lookup failed.")
-    return (DEFAULT_LAT, DEFAULT_LON)
+    return None, None
+
+
+def remote_overlay_point():
+    """Use the saved location or the public example ZIP's representative point."""
+    state = get_resident_state()
+    if state:
+        return state.get("lat"), state.get("lon")
+    return geocode_zip("94601")
 
 
 def geocode_address(address_query):
@@ -1157,24 +1206,23 @@ def resolve_address_input(address, candidate_id=""):
 @rate_limit(20, 60)
 def process_form():
     try:
-        zip_code = request.form.get("zip_code", "").strip()
-        address = request.form.get("address", "").strip()
+        example = request.form.get("example_location") == "oakland-city-hall"
+        zip_code = "" if example else request.form.get("zip_code", "").strip()
+        address = EXAMPLE_ADDRESS if example else request.form.get("address", "").strip()
 
         final_zip = None
         lat = lon = None
-        formatted_address = None
         location_mode = ""
 
         if zip_code:
             if not valid_zip(zip_code):
                 set_form_error("Invalid ZIP code. Please enter a 5-digit number.")
                 return redirect(url_for("home"))
-            if zip_risk_data and zip_code not in zip_risk_data:
+            if zip_code not in zip_risk_data and not get_zip_boundary(zip_code):
                 set_form_error(f"ZIP code {zip_code} is outside our coverage area.")
                 return redirect(url_for("home"))
             final_zip = zip_code
             lat, lon = geocode_zip(zip_code)
-            formatted_address = None
             location_mode = "zip"
 
         elif address:
@@ -1190,7 +1238,7 @@ def process_form():
             except (UnsupportedLocationInput, AmbiguousLocationInput) as error:
                 set_form_error(str(error))
                 return redirect(url_for("home"))
-            except LocationServiceError:
+            except (LocationServiceError, requests.RequestException):
                 set_form_error(
                     "Official boundary verification is temporarily unavailable. No result was created."
                 )
@@ -1199,9 +1247,8 @@ def process_form():
             lat = resolved_location.latitude
             lon = resolved_location.longitude
             zip_from_address = resolved_location.zip_code
-            formatted_address = resolved_location.normalized_display_address
 
-            if not zip_from_address:
+            if not valid_zip(zip_from_address):
                 set_form_error("We found the location, but could not verify a supported ZIP code.")
                 return redirect(url_for("home"))
 
@@ -1223,31 +1270,37 @@ def process_form():
             set_form_error("One or more optional household fields were too long or invalid.")
             return redirect(url_for("home"))
 
-        if not is_valid_coordinate(lat, lon):
-            lat, lon = geocode_zip(final_zip) if final_zip else (DEFAULT_LAT, DEFAULT_LON)
-
         extra_state = {
-            "zip_code": final_zip,
-            "lat": lat,
-            "lon": lon,
-            "address": formatted_address,
-            "input_address": address or zip_code,
-            "county": "Alameda County" if final_zip else "",
-            "city": "",
-            "location_mode": location_mode,
             "household": household,
             "preparedness": preparedness,
             "household_tags": household_tags,
-            "hazard_user_profile": {},
         }
         if location_mode == "address":
+            if not is_valid_coordinate(lat, lon):
+                set_form_error("The matched point is outside our supported area. Try another address.")
+                return redirect(url_for("home"))
+            if example:
+                extra_state["is_example_location"] = True
             save_resolved_location(resolved_location, extra_state)
         else:
-            save_resident_state(extra_state)
+            save_resident_state({
+                **extra_state,
+                "zip_code": final_zip,
+                "lat": lat,
+                "lon": lon,
+                "input_address": zip_code,
+                "county": "Alameda County",
+                "location_mode": "zip",
+            })
 
         return redirect(url_for("risk_summary"))
+    except (RedisError, OSError):
+        set_form_error("We could not save this location. Please try again in a moment.")
+        return redirect(url_for("home"))
+    except HTTPException:
+        raise
     except Exception:
-        logger.exception("Form processing failed.")
+        logger.error("Unexpected error processing the location form.")
         set_form_error("We could not process that request. Please try entering the location again.")
         return redirect(url_for("home"))
 
@@ -1258,37 +1311,51 @@ def process_form():
 # Error handling route for better user experience
 @app.errorhandler(404)
 def not_found_error(error):
-    logger.warning("404: %s", request.path)
     return safe_render(
         "error.html",
         title="Page Not Found",
         error_heading="Page not found",
-        error_message="That page does not exist, but your saved location and profile are still available.",
-        helper_message="This page does not exist, but you can return home and continue using the app."
+        error_message="This page may have moved or the link may be out of date.",
+        helper_message="Return to the address check or explore the county map.",
     ), 404
 
 @app.errorhandler(500)
 def internal_error(error):
-    logger.exception("500 error on %s", request.path)
     return safe_render(
         "error.html",
         title="Temporary Error",
         error_heading="Something went wrong",
-        error_message="Something went wrong, but your saved location and profile are still available.",
-        helper_message="You can return home or continue to your risk summary."
+        error_message="StayReady could not complete that request.",
+        helper_message="Return home and try again in a moment.",
     ), 500
 
 
 @app.errorhandler(Exception)
 def handle_unexpected_error(error):
-    logger.exception("Unhandled exception on %s", request.path)
+    if isinstance(error, HTTPException):
+        return error
+    logger.error("Unhandled %s in endpoint %s.", type(error).__name__, request.endpoint)
+    return internal_error(error)
+
+
+@app.errorhandler(CSRFError)
+def expired_form(error):
+    message = "This form expired or could not be verified. Refresh the page and try again."
+    if request.path.startswith("/api/"):
+        return jsonify({"error": message}), 400
     return safe_render(
-        "error.html",
-        title="Temporary Error",
-        error_heading="Something went wrong",
-        error_message="Something went wrong, but your saved location and profile are still available.",
-        helper_message="The app has fallen back to a generic error page so you can keep going."
-    ), 500
+        "error.html", title="Form expired", error_heading="Please refresh the form",
+        error_message=message, helper_message="Use your browser’s Back button, then reload the form.",
+    ), 400
+
+
+@app.errorhandler(RedisError)
+def unavailable_state(error):
+    g.state_unavailable = True
+    message = "Saved location services are temporarily unavailable. Try again in a moment."
+    if request.path.startswith("/api/"):
+        return jsonify({"error": message}), 503
+    return safe_render("error.html", error_message=message), 503
 
 
 @app.route("/search-address", methods=["POST"])
@@ -1320,18 +1387,18 @@ def address_suggestions():
     return response
 
 
-@app.get("/api/location/suggestions")
+@app.route("/api/location/suggestions", methods=["GET", "POST"])
 @rate_limit(30, 60)
 def location_suggestions():
-    query = (
-        request.args.get("q")
-        or request.form.get("address")
-        or ""
-    ).strip()
-    if not valid_address(query):
+    if request.method == "POST" and request.is_json:
+        payload = request.get_json(silent=True)
+        query = payload.get("query") if isinstance(payload, dict) else None
+    else:
+        query = request.args.get("q") or request.form.get("address")
+    if not isinstance(query, str) or not valid_address(query):
         return jsonify({"candidates": [], "error": "Enter a complete street address."}), 400
     try:
-        candidates = suggest_locations(query, limit=5)
+        candidates = suggest_locations(query.strip(), limit=5)
     except UnsupportedLocationInput as error:
         return jsonify({
             "candidates": [],
@@ -1339,7 +1406,7 @@ def location_suggestions():
             "fallbacks": ["zip"],
         }), 422
     except (LocationServiceError, requests.RequestException):
-        logger.exception("County address suggestions are unavailable.")
+        logger.warning("County address suggestions are unavailable.")
         return jsonify({
             "candidates": [],
             "error": "Address lookup is temporarily unavailable.",
@@ -1357,7 +1424,9 @@ def location_suggestions():
 @app.post("/api/location/resolve")
 @rate_limit(20, 60)
 def location_resolve():
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "A location request is required."}), 400
     candidate = get_location_candidate(payload.get("candidate_id"))
     if candidate is None and payload.get("mode") == "map_pin":
         coordinates = valid_coordinate_pair(
@@ -1390,10 +1459,12 @@ def location_resolve():
     except UnsupportedLocationInput as error:
         return jsonify({"error": str(error), "fallbacks": ["zip"]}), 422
     except (LocationServiceError, requests.RequestException):
-        logger.exception("Official jurisdiction boundary verification failed.")
+        logger.warning("Official jurisdiction boundary verification failed.")
         return jsonify({
             "error": "Jurisdiction verification is temporarily unavailable. No result was created."
         }), 503
+    if not valid_zip(resolved.zip_code):
+        return jsonify({"error": "A supported ZIP could not be confirmed for this point. Try a nearby pin or an address."}), 422
     result_token = save_resolved_location(resolved)
     return jsonify({
         "result_token": result_token,
@@ -1406,7 +1477,9 @@ def location_resolve():
 @app.post("/api/location/reverse")
 @rate_limit(10, 60)
 def location_reverse():
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "A location request is required."}), 400
     coordinates = valid_coordinate_pair(
         payload.get("latitude"),
         payload.get("longitude"),
@@ -1427,7 +1500,7 @@ def location_reverse():
     except UnsupportedLocationInput as error:
         return jsonify({"error": str(error)}), 422
     except (LocationServiceError, requests.RequestException):
-        logger.exception("Backend reverse location lookup failed.")
+        logger.warning("Backend reverse location lookup failed.")
         return jsonify({"error": "Location lookup is temporarily unavailable."}), 503
     save_location_candidate(candidate)
     return jsonify({
@@ -1520,21 +1593,6 @@ def load_geojson_file(filename):
     except Exception:
         logger.exception("Unexpected error loading GeoJSON file %s", filepath)
         return None
-
-
-def current_process_rss_mb():
-    """Return current process RSS where available, falling back to peak RSS."""
-    try:
-        statm = Path("/proc/self/statm")
-        if statm.exists():
-            resident_pages = int(statm.read_text(encoding="ascii").split()[1])
-            return resident_pages * os.sysconf("SC_PAGE_SIZE") / (1024 * 1024)
-    except (OSError, ValueError, IndexError):
-        pass
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    if os.uname().sysname == "Darwin":
-        return peak / (1024 * 1024)
-    return peak / 1024
 
 
 def usable_geojson_layer(data):
@@ -1712,40 +1770,27 @@ def get_zip_boundary(zip_code):
                 props = feature.get('properties', {})
                 zip_fields = ['ZCTA5CE10', 'ZIP', 'ZIPCODE', 'zip_code', 'ZIP_CODE']
                 for field in zip_fields:
-                    if props.get(field) == zip_code:
+                    if str(props.get(field) or "") == zip_code:
                         return {
                             "type": "FeatureCollection",
                             "features": [feature]
                         }
     except Exception:
-        logger.exception("ZIP boundary lookup failed for %s", zip_code)
-
-    lat, lon = DEFAULT_LAT, DEFAULT_LON
-    return {
-        "type": "FeatureCollection",
-        "features": [
-            {
-                "type": "Feature",
-                "properties": {"ZIP": zip_code, "fallback": True},
-                "geometry": {
-                    "type": "Polygon",
-                    "coordinates": [[
-                        [lon - 0.02, lat - 0.02],
-                        [lon + 0.02, lat - 0.02],
-                        [lon + 0.02, lat + 0.02],
-                        [lon - 0.02, lat + 0.02],
-                        [lon - 0.02, lat - 0.02]
-                    ]]
-                }
-            }
-        ]
-    }
+        logger.exception("ZIP boundary lookup failed.")
+    return None
 
 # --- Home Page ---
 @app.route("/")
 def home():
     error = session.pop("form_error", None)
     location_context = get_session_location_context()
+    verified_datasets_only = verified_datasets_required()
+    verified_layer_count = 0
+    if verified_datasets_only:
+        try:
+            verified_layer_count = sum(item.status == "verified" for item in get_default_registry().all())
+        except DatasetRegistryError:
+            logger.warning("The homepage could not read verified dataset availability.")
     return safe_render(
         "home.html",
         error=error,
@@ -1753,6 +1798,9 @@ def home():
         location_context=location_context,
         update_form=UpdateInterestForm(prefix="updates"),
         update_status=request.args.get("updates", ""),
+        submissions_enabled=get_submission_config_status()["configured"],
+        verified_datasets_only=verified_datasets_only,
+        verified_layer_count=verified_layer_count,
     )
 
 
@@ -1799,6 +1847,7 @@ def subscribe_updates():
         )
         return redirect(url_for("home") + "?updates=unavailable#updates")
 
+    flash("Your signup was saved.", "success")
     return redirect(url_for("home") + "?updates=success#updates")
 
 
@@ -1820,6 +1869,7 @@ def feedback():
         organization_form=organization_form,
         page_context=page_context,
         submission_status=request.args.get("status", ""),
+        submissions_enabled=get_submission_config_status()["configured"],
     )
 
 
@@ -1868,6 +1918,8 @@ def submit_feedback():
                 "Feedback submission failed. Submission backend configured=%s.",
                 status["configured"],
             )
+        else:
+            flash("Your feedback was saved for review.", "success")
         return feedback_redirect(
             "success" if saved else "unavailable",
             page_context,
@@ -1909,6 +1961,8 @@ def submit_feedback():
                 "Organization submission failed. Submission backend configured=%s.",
                 status["configured"],
             )
+        else:
+            flash("Your organization inquiry was saved for review.", "success")
         return feedback_redirect(
             "organization_success" if saved else "unavailable",
             page_context,
@@ -1986,9 +2040,10 @@ def risk_summary():
         return safe_render(
             "risk_summary.html",
             empty_state=True,
+            state_unavailable=getattr(g, "state_unavailable", False),
             warning_message=None,
             prevent_indexing=True,
-        )
+        ), 503 if getattr(g, "state_unavailable", False) else 200
     warning_message = None
     location_context = get_session_location_context()
     location_context["zip_risk_snapshot"] = get_zip_risk_snapshot_for_context(location_context)
@@ -2077,7 +2132,7 @@ def risk_summary():
             hazards_sorted = get_default_hazards()
             recommended_actions = get_default_recommended_actions()
     except Exception:
-        logger.exception("Risk summary failed for ZIP %s", zip_code)
+        logger.warning("ZIP risk context was unavailable in the summary.")
         hazards_sorted = get_default_hazards()
         recommended_actions = get_default_recommended_actions()
         warning_message = RISK_DATA_WARNING
@@ -2092,6 +2147,7 @@ def risk_summary():
     return safe_render(
         "risk_summary.html",
         empty_state=False,
+        is_example_location=resident_state.get("is_example_location", False),
         zip_code=zip_code,
         location_context=location_context,
         structured_hazards=structured_hazards,
@@ -2133,18 +2189,24 @@ def map():
     # hazard checks here; the FEMA snapshot is intentionally excluded from map
     # page request handling because its raw parse can exhaust small instances.
     map_hazards = []
-    registry = get_default_registry()
     cgs_map_evidence = []
-    for layer_key, layer in CGS_MAP_LAYERS.items():
-        dataset = registry.get(layer["dataset_id"])
-        if dataset:
-            cgs_map_evidence.append({
-                "map_layer_key": layer_key,
-                "matched": f"cgs-{layer_key}" in summary_map_layers,
-                "dataset_name": dataset.dataset_name,
-                "source_url": dataset.authoritative_landing_url,
-            })
-    map_notice = None
+    map_notice = (
+        "Your saved location is temporarily unavailable. Showing the example map area."
+        if getattr(g, "state_unavailable", False) else None
+    )
+    try:
+        registry = get_default_registry()
+        for layer_key, layer in CGS_MAP_LAYERS.items():
+            dataset = registry.get(layer["dataset_id"])
+            if dataset:
+                cgs_map_evidence.append({
+                    "map_layer_key": layer_key,
+                    "matched": f"cgs-{layer_key}" in summary_map_layers,
+                    "dataset_name": dataset.dataset_name,
+                    "source_url": dataset.authoritative_landing_url,
+                })
+    except DatasetRegistryError:
+        map_notice = "Official map sources are temporarily unavailable."
 
     if request.method == "POST":
         return jsonify({
@@ -2176,7 +2238,7 @@ def map():
         if not data and location_context.get("location_mode") == "zip":
             map_notice = RISK_DATA_WARNING
     except Exception:
-        logger.exception("Map route failed for ZIP %s", zip_code)
+        logger.warning("ZIP risk context was unavailable in the map.")
         lat, lon = DEFAULT_LAT, DEFAULT_LON
         risk_scores = {
             'wildfire': {'score': 0.0, 'explanation': RISK_DATA_WARNING},
@@ -2300,12 +2362,15 @@ def api_ready():
     try:
         datasets = get_default_registry().all()
         checks["source_registry"] = bool(datasets)
-        checks["required_local_artifacts"] = all(
-            not item.local_path or (Path(BASE_DIR) / item.local_path).is_file()
-            for item in datasets
+        paths = REQUIRED_LOCAL_ARTIFACTS + tuple(
+            item.local_path for item in datasets if item.local_path
         )
-    except DatasetRegistryError:
-        logger.exception("Readiness source registry check failed.")
+        checks["required_local_artifacts"] = all(
+            path.is_file() and path.stat().st_size > 0
+            for path in (Path(BASE_DIR) / name for name in paths)
+        ) and bool(zip_risk_data)
+    except (DatasetRegistryError, OSError):
+        logger.warning("Readiness could not read the dataset registry or local artifacts.")
     ready = all(checks.values())
     return jsonify({"ready": ready, "checks": checks}), 200 if ready else 503
 
@@ -2388,10 +2453,11 @@ def api_top_risks():
 
 @app.route("/api/explain-hazard", methods=["POST"])
 def api_explain_hazard():
-    payload = request.get_json(silent=True) or {}
-    hazard_name = (payload.get("hazard_type") or payload.get("hazard") or "").strip().lower()
-    if not hazard_name:
+    payload = request.get_json(silent=True)
+    hazard_name = (payload.get("hazard_type") or payload.get("hazard")) if isinstance(payload, dict) else None
+    if not isinstance(hazard_name, str) or not hazard_name.strip():
         return jsonify({"error": "hazard_type is required"}), 400
+    hazard_name = hazard_name.strip().lower()
     if len(hazard_name) > 60 or slugify_hazard_name(hazard_name) not in ALLOWED_HAZARD_SLUGS:
         return jsonify({"error": "Hazard not found"}), 404
 
@@ -2522,12 +2588,6 @@ def api_wildfire_zones():
         Path(BASE_DIR) / "static" / "processed" / "wildfire_by_zip"
         / f"{zip_code}.geojson"
     )
-    logger.info(
-        "Wildfire overlay request zip=%s rss_before_mb=%.1f file=%s",
-        zip_code,
-        current_process_rss_mb(),
-        processed_path,
-    )
     unavailable = {
         "type": "FeatureCollection",
         "features": [],
@@ -2551,7 +2611,7 @@ def api_wildfire_zones():
         if not processed_path.is_file():
             return jsonify(unavailable)
         if processed_path.stat().st_size > MAX_WILDFIRE_SLICE_BYTES:
-            logger.warning("Wildfire ZIP slice exceeds safe file limit: %s", processed_path)
+            logger.warning("Wildfire ZIP slice exceeds the safe file limit.")
             return jsonify(unavailable)
         with processed_path.open("r", encoding="utf-8") as source_file:
             data = json.load(source_file)
@@ -2591,21 +2651,14 @@ def api_wildfire_zones():
         encoded = json.dumps(filtered, separators=(",", ":")).encode("utf-8")
         if len(encoded) > MAX_WILDFIRE_MAP_RESPONSE_BYTES:
             logger.warning(
-                "Wildfire response exceeds safe limit zip=%s bytes=%s",
-                zip_code,
+                "Wildfire response exceeds safe limit bytes=%s",
                 len(encoded),
             )
             return jsonify(unavailable)
         return app.response_class(encoded, mimetype="application/json")
     except (OSError, UnicodeError, json.JSONDecodeError):
-        logger.exception("Unable to serve processed wildfire slice for ZIP %s", zip_code)
+        logger.warning("Unable to serve a processed wildfire slice.")
         return jsonify(unavailable)
-    finally:
-        logger.info(
-            "Wildfire overlay request zip=%s rss_after_mb=%.1f",
-            zip_code,
-            current_process_rss_mb(),
-        )
 
 # Flood zones API
 @app.route("/api/flood-zones")
@@ -2616,16 +2669,15 @@ def api_flood_zones():
     zip_code = request.args.get("zip") or resident_state.get("zip_code")
     if not zip_code or not valid_zip(zip_code):
         return jsonify({"error": "Invalid ZIP code."}), 400
+    decision, blocked = map_dataset_publication_gate(
+        "fema_nfhl_local", "FEMA National Flood Hazard Layer", filtered=True,
+    )
+    if blocked is not None:
+        return jsonify(blocked)
 
     processed_path = (
         Path(BASE_DIR) / "static" / "processed" / "flood_by_zip"
         / f"{zip_code}.geojson"
-    )
-    logger.info(
-        "Flood overlay request zip=%s rss_before_mb=%.1f file=%s",
-        zip_code,
-        current_process_rss_mb(),
-        processed_path,
     )
     unavailable = {
         "type": "FeatureCollection",
@@ -2645,7 +2697,7 @@ def api_flood_zones():
         if not processed_path.is_file():
             return jsonify(unavailable)
         if processed_path.stat().st_size > 4_000_000:
-            logger.warning("Flood ZIP slice exceeds safe file limit: %s", processed_path)
+            logger.warning("Flood ZIP slice exceeds the safe file limit.")
             return jsonify(unavailable)
         with processed_path.open("r", encoding="utf-8") as source:
             data = json.load(source)
@@ -2662,6 +2714,11 @@ def api_flood_zones():
             "data_status": "checked",
             "map_data_status": "checked",
             "address_match_status": "not_checked",
+            "source_url": decision["source_url"],
+            "dataset_id": decision["dataset_id"],
+            "dataset_version": decision["dataset_version"],
+            "dataset_review_status": decision["dataset_review_status"],
+            "publication_status": decision["publication_status"],
             "message": (
                 f"Showing {len(features)} simplified FEMA polygons for ZIP {zip_code}. "
                 "This display does not determine property safety."
@@ -2670,21 +2727,14 @@ def api_flood_zones():
         encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         if len(encoded) > 2_500_000:
             logger.warning(
-                "Flood response exceeds safe limit zip=%s bytes=%s",
-                zip_code,
+                "Flood response exceeds safe limit bytes=%s",
                 len(encoded),
             )
             return jsonify(unavailable)
         return app.response_class(encoded, mimetype="application/json")
     except (OSError, UnicodeError, json.JSONDecodeError):
-        logger.exception("Unable to serve processed FEMA flood slice for ZIP %s", zip_code)
+        logger.warning("Unable to serve a processed FEMA flood slice.")
         return jsonify(unavailable)
-    finally:
-        logger.info(
-            "Flood overlay request zip=%s rss_after_mb=%.1f",
-            zip_code,
-            current_process_rss_mb(),
-        )
 
 # Fault lines API
 @app.route("/api/fault-lines")
@@ -2769,12 +2819,20 @@ def api_cgs_map_layer(layer_key):
             "message": "Official CGS map layer unavailable — not displayed.",
         }), 404
 
+    decision, blocked = map_dataset_publication_gate(
+        layer["dataset_id"], "California Geological Survey", filtered=True,
+    )
+    if blocked is not None:
+        return jsonify(blocked)
     try:
-        resident_state = get_resident_state()
-        lat = float(request.args.get("lat") or resident_state.get("lat"))
-        lon = float(request.args.get("lon") or resident_state.get("lon"))
-        if not is_valid_coordinate(lat, lon):
+        point = (
+            (request.args.get("lat"), request.args.get("lon"))
+            if "lat" in request.args or "lon" in request.args else remote_overlay_point()
+        )
+        coordinates = valid_coordinate_pair(*point, COVERAGE_BOUNDS)
+        if not coordinates:
             raise ValueError("Coordinates are unavailable.")
+        lat, lon = coordinates
         service = GeospatialEvidenceService(project_root=BASE_DIR)
         payload = service.map_geojson(
             layer["dataset_id"],
@@ -2789,7 +2847,8 @@ def api_cgs_map_layer(layer_key):
             "source_url": dataset.authoritative_landing_url,
             "source_summary": dataset.source_summary or dataset.intended_claim,
             "limitations": dataset.prohibited_claims,
-            "public_claim_status": "official_provisional",
+            "public_claim_status": "official_verified" if decision["dataset_review_status"] == "verified" else "official_provisional",
+            "publication_status": decision["publication_status"],
             "feature_count": len(payload.get("features", [])),
             "available_feature_count": payload.get("available_feature_count", len(payload.get("features", []))),
             "partial": bool(payload.get("partial")),
@@ -2822,6 +2881,11 @@ def api_cgs_map_layer(layer_key):
 @app.route("/api/dam-inundation-layer")
 @rate_limit(20, 60)
 def api_dam_inundation_layer():
+    decision, blocked = map_dataset_publication_gate(
+        DAM_INUNDATION_DATASET_ID, DAM_INUNDATION_SOURCE_AGENCY, filtered=True,
+    )
+    if blocked is not None:
+        return jsonify(blocked)
     unavailable = {
         "type": "FeatureCollection",
         "features": [],
@@ -2837,11 +2901,10 @@ def api_dam_inundation_layer():
         "message": "Official DWR/DSOD dam inundation layer unavailable — not displayed.",
     }
     try:
-        resident_state = get_resident_state()
-        lat = float(resident_state.get("lat"))
-        lon = float(resident_state.get("lon"))
-        if not is_valid_coordinate(lat, lon):
+        coordinates = valid_coordinate_pair(*remote_overlay_point(), COVERAGE_BOUNDS)
+        if not coordinates:
             raise ValueError("Coordinates are unavailable.")
+        lat, lon = coordinates
         service = GeospatialEvidenceService(project_root=BASE_DIR)
         payload = service.map_geojson(
             DAM_INUNDATION_DATASET_ID,
@@ -2860,7 +2923,8 @@ def api_dam_inundation_layer():
             "service_url": dataset.exact_service_or_download_url,
             "source_summary": dataset.source_summary or dataset.intended_claim,
             "limitations": dataset.prohibited_claims,
-            "public_claim_status": "official_provisional",
+            "public_claim_status": "official_verified" if decision["dataset_review_status"] == "verified" else "official_provisional",
+            "publication_status": decision["publication_status"],
             "feature_count": feature_count,
             "available_feature_count": payload.get("available_feature_count", feature_count),
             "partial": partial,
@@ -2961,7 +3025,7 @@ def api_risk_assessment(zip_code):
         }
         return jsonify(assessment)
     except Exception:
-        logger.exception("Risk assessment API failed for ZIP %s", zip_code)
+        logger.warning("Legacy ZIP risk assessment failed.")
         return jsonify({
             "zip_code": zip_code,
             "result_type": "legacy_zip_fallback",
@@ -2991,12 +3055,14 @@ def earthquake():
 # --- Live Earthquake Map ---
 @app.route("/live-earthquake-map")
 def live_earthquake_map():
-    zip_code = get_resident_state().get("zip_code", "94601")
+    saved_zip = get_resident_state().get("zip_code")
+    g.contains_resident_location = bool(saved_zip)
+    zip_code = saved_zip or "94601"
     try:
         zip_geojson_data = get_zip_boundary(zip_code)
         zip_geojson = json.dumps(zip_geojson_data) if zip_geojson_data else "{}"
     except Exception:
-        logger.exception("Live earthquake map failed for ZIP %s", zip_code)
+        logger.warning("Live earthquake map boundary could not be loaded.")
         zip_geojson = "{}"
 
     return safe_render("live_earthquake_map.html", zip_geojson=zip_geojson, zip_code=zip_code)

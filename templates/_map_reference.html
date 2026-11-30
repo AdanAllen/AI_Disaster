@@ -2,75 +2,86 @@
     <div class="container">
         {% if map_notice %}<div class="alert alert-warning" role="alert" data-analytics-unavailable>{{ map_notice }}</div>{% endif %}
         <header class="sr-map-page-header">
-            <span class="sr-section-kicker">Explore your surroundings</span><h1>Make sense of the map</h1>
-            <p>Choose a layer, read its key, then return to your summary for findings at your location. These are planning maps, not live warnings.</p>
+            <div>
+                <h1>Alameda County hazard map</h1>
+                <p>Explore official map layers near a selected location. Follow local officials for current warnings.</p>
+            </div>
+            <a class="btn sr-button-secondary" href="{{ url_for('home') }}#get-started"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> {{ 'Change location' if has_saved_location else 'Check an address' }}</a>
         </header>
 
-        <div class="sr-map-workspace">
-        <section class="sr-map-layer-panel" aria-labelledby="map-layer-title">
-            <div class="sr-map-layer-panel-head">
-                <h2 id="map-layer-title">Choose map layers</h2>
-                <button type="button" id="map-clear-layers">Clear layers</button>
-                <button type="button" id="map-pin-mode" aria-pressed="false"><i class="fas fa-location-crosshairs" aria-hidden="true"></i> Place a location point</button>
-            </div>
-            <p class="sr-layer-intro">Start with one layer. Add another to compare.</p>
+        <div class="sr-map-workspace ph-no-capture">
+            <section class="map-container sr-map-shell ph-no-capture" aria-label="Map viewport">
+                <div class="sr-map-status-strip">
+                    <div class="sr-map-place">
+                        <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                        <span><strong>{{ user_address if has_saved_location else "Example area · Oakland 94601" }}</strong><small>{{ 'Location selected' if has_precise_location else 'ZIP area selected' if has_saved_location else 'No address selected' }}</small></span>
+                    </div>
+                    <div class="sr-map-toolbar">
+                        {% if has_saved_location %}<a href="{{ url_for('risk_summary') }}">Summary</a>{% endif %}
+                        <button type="button" id="map-pin-mode" aria-pressed="false">Place a pin</button>
+                        <button type="button" id="map-pin-center" hidden>Use map center</button>
+                        <a href="#map-layer-panel" id="map-mobile-layers">Layers</a>
+                        <button type="button" id="map-recenter" aria-label="Recenter map" title="Recenter map"><i class="fa-solid fa-crosshairs" aria-hidden="true"></i></button>
+                        <button type="button" id="map-print" aria-label="Print map" title="Print map"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
+                    </div>
+                </div>
+                <p id="map-pin-status" class="sr-map-pin-status" role="status" hidden></p>
+                <div class="sr-map-stage">
+                    <div id="map" role="region" aria-label="Interactive hazard map"></div>
+                    <details class="sr-map-key" aria-labelledby="map-key-title">
+                        <summary id="map-key-title"><i class="fa-solid fa-list" aria-hidden="true"></i> Legend</summary>
+                        <div id="map-visible-legend"><p>Choose a layer to see its colors and meaning.</p></div>
+                    </details>
+                </div>
+                <p id="map-basemap-status" class="sr-map-basemap-status" role="status" hidden>Some background map tiles could not load. Hazard layers report their own availability.</p>
+                <p class="sr-map-extent-note"><strong>Layer visibility is not an address result.</strong> Layers cover the selected area and stay in place when you pan.</p>
+                <div class="active-layers visually-hidden" id="active-layers"><span class="active-layer-badge">ZIP {{ zip_code }}</span></div>
+            </section>
+            <details class="sr-map-layer-panel" id="map-layer-panel" open>
+                <summary><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Map layers</summary>
+                <div class="sr-map-layer-panel-head">
+                    <h2>Layers</h2>
+                    <button type="button" id="map-clear-layers">Clear layers</button>
+                </div>
             <div class="sr-map-layer-groups" role="region" aria-label="Map layer groups">
                 <div>
                     <h3>Location</h3>
-                    <button type="button" class="layer-toggle zip active" id="zip-toggle" aria-pressed="true" onclick="toggleLayer('zip')"><i class="fas fa-square-check layer-icon"></i><span>ZIP boundary</span></button>
+                    <button type="button" class="layer-toggle zip active" id="zip-toggle" aria-pressed="true" onclick="toggleLayer('zip')"><i aria-hidden="true" class="fas fa-square-check layer-icon"></i><span>ZIP boundary</span></button>
                 </div>
                 <div>
                     <h3>Flood &amp; inundation</h3>
-                    <button type="button" class="layer-toggle flood{% if 'flood' in summary_map_layers %} is-summary-relevant{% endif %}" id="flood-toggle" aria-pressed="false" onclick="toggleLayer('flood')"><i class="fas fa-square layer-icon"></i><span>FEMA Flood Zones</span></button>
-                    <button type="button" class="layer-toggle dam-inundation{% if 'dam-inundation' in summary_map_layers %} is-summary-relevant{% endif %}" id="dam-inundation-toggle" aria-pressed="false" onclick="toggleLayer('dam-inundation')"><i class="fas fa-square layer-icon"></i><span>Dam Failure Inundation</span></button>
+                    <button type="button" class="layer-toggle flood{% if 'flood' in summary_map_layers %} is-summary-relevant{% endif %}" id="flood-toggle" aria-pressed="false" onclick="toggleLayer('flood')"><i aria-hidden="true" class="fas fa-square layer-icon"></i><span>FEMA Flood Zones</span></button>
+                    <button type="button" class="layer-toggle dam-inundation{% if 'dam-inundation' in summary_map_layers %} is-summary-relevant{% endif %}" id="dam-inundation-toggle" aria-pressed="false" onclick="toggleLayer('dam-inundation')"><i aria-hidden="true" class="fas fa-square layer-icon"></i><span>Dam Failure Inundation</span></button>
                 </div>
                 <div>
                     <h3>CAL FIRE</h3>
-                    <button type="button" class="layer-toggle wildfire{% if 'wildfire' in summary_map_layers %} is-summary-relevant{% endif %}" id="wildfire-toggle" aria-pressed="false" onclick="toggleLayer('wildfire')"><i class="fas fa-square layer-icon"></i><span>CAL FIRE Hazard Severity Zones</span></button>
+                    <button type="button" class="layer-toggle wildfire{% if 'wildfire' in summary_map_layers %} is-summary-relevant{% endif %}" id="wildfire-toggle" aria-pressed="false" onclick="toggleLayer('wildfire')"><i aria-hidden="true" class="fas fa-square layer-icon"></i><span>CAL FIRE Hazard Severity Zones</span></button>
                 </div>
                 <div>
                     <h3>CGS Earthquake Zones</h3>
-                    <button type="button" class="layer-toggle cgs" id="cgs-liquefaction-toggle" aria-pressed="false" data-cgs-layer="liquefaction" data-cgs-legend="liquefaction" onclick="toggleLayer('cgs-liquefaction')"><i class="fas fa-square layer-icon"></i><span>CGS Liquefaction Zones</span></button>
-                    <button type="button" class="layer-toggle cgs" id="cgs-earthquake-landslide-toggle" aria-pressed="false" data-cgs-layer="earthquake-landslide" data-cgs-legend="earthquake-landslide" onclick="toggleLayer('cgs-earthquake-landslide')"><i class="fas fa-square layer-icon"></i><span>CGS Earthquake-Induced Landslide Zones</span></button>
+                    <button type="button" class="layer-toggle cgs" id="cgs-liquefaction-toggle" aria-pressed="false" data-cgs-layer="liquefaction" data-cgs-legend="liquefaction" onclick="toggleLayer('cgs-liquefaction')"><i aria-hidden="true" class="fas fa-square layer-icon"></i><span>CGS Liquefaction Zones</span></button>
+                    <button type="button" class="layer-toggle cgs" id="cgs-earthquake-landslide-toggle" aria-pressed="false" data-cgs-layer="earthquake-landslide" data-cgs-legend="earthquake-landslide" onclick="toggleLayer('cgs-earthquake-landslide')"><i aria-hidden="true" class="fas fa-square layer-icon"></i><span>CGS Earthquake-Induced Landslide Zones</span></button>
                 </div>
                 <div>
                     <h3>Faults</h3>
-                    <button type="button" class="layer-toggle earthquake{% if 'earthquake' in summary_map_layers %} is-summary-relevant{% endif %}" id="earthquake-toggle" aria-pressed="false" onclick="toggleLayer('earthquake')"><i class="fas fa-square layer-icon"></i><span>Mapped Fault Traces</span></button>
-                    <button type="button" class="layer-toggle cgs" id="cgs-alquist-priolo-toggle" aria-pressed="false" data-cgs-layer="alquist-priolo" data-cgs-legend="alquist-priolo" onclick="toggleLayer('cgs-alquist-priolo')"><i class="fas fa-square layer-icon"></i><span>CGS Alquist-Priolo Fault Zones</span></button>
+                    <button type="button" class="layer-toggle earthquake{% if 'earthquake' in summary_map_layers %} is-summary-relevant{% endif %}" id="earthquake-toggle" aria-pressed="false" onclick="toggleLayer('earthquake')"><i aria-hidden="true" class="fas fa-square layer-icon"></i><span>Mapped Fault Traces</span></button>
+                    <button type="button" class="layer-toggle cgs" id="cgs-alquist-priolo-toggle" aria-pressed="false" data-cgs-layer="alquist-priolo" data-cgs-legend="alquist-priolo" onclick="toggleLayer('cgs-alquist-priolo')"><i aria-hidden="true" class="fas fa-square layer-icon"></i><span>CGS Alquist-Priolo Fault Zones</span></button>
                 </div>
                 <div>
                     <h3>Tsunami</h3>
-                    <button type="button" class="layer-toggle cgs" id="cgs-tsunami-toggle" aria-pressed="false" data-cgs-layer="tsunami" data-cgs-legend="tsunami" onclick="toggleLayer('cgs-tsunami')"><i class="fas fa-square layer-icon"></i><span>CGS Tsunami Hazard Areas</span></button>
+                    <button type="button" class="layer-toggle cgs" id="cgs-tsunami-toggle" aria-pressed="false" data-cgs-layer="tsunami" data-cgs-legend="tsunami" onclick="toggleLayer('cgs-tsunami')"><i aria-hidden="true" class="fas fa-square layer-icon"></i><span>CGS Tsunami Hazard Areas</span></button>
                 </div>
                 <div>
                     <h3>Recent activity</h3>
-                    <button type="button" class="layer-toggle live" id="live-toggle" aria-pressed="false" onclick="toggleLayer('live')"><i class="fas fa-square layer-icon"></i><span>Recent Bay Area Earthquakes</span></button>
+                    <button type="button" class="layer-toggle live" id="live-toggle" aria-pressed="false" onclick="toggleLayer('live')"><i aria-hidden="true" class="fas fa-square layer-icon"></i><span>Recent Bay Area Earthquakes</span></button>
                 </div>
             </div>
-            <p id="map-loading-status" aria-live="polite">Checking official mapped data only when a layer is opened.</p>
-        </section>
-
-        <!-- The map can reveal an exact address, point, or location-specific result. Never record or autocapture it. -->
-        <section class="map-container sr-map-shell ph-no-capture">
-            <div class="sr-map-status-strip">
-                <div><i class="fas fa-location-dot"></i><span><strong>{{ user_address if has_saved_location else "Example area · Oakland 94601" }}</strong><small>{% if has_precise_location %}Selected location{% elif has_saved_location %}ZIP-based location{% else %}No address selected{% endif %}</small></span></div>
-                <div><i class="fas fa-location-crosshairs"></i><span><strong>{% if has_precise_location %}Location selected{% else %}Area overview{% endif %}</strong><small>Layer visibility is not an address result</small></span></div>
-
-                <a href="{{ url_for('risk_summary') if has_saved_location else url_for('home') }}"><i class="fas fa-location-dot"></i> {{ "Summary" if has_saved_location else "Check address" }}</a>
-                <button type="button" onclick="window.print()"><i class="fas fa-print"></i> Print</button>
-            </div>
-
-            <div class="sr-map-stage">
-                <div id="map"></div>
-
-            </div>
-            <div class="active-layers visually-hidden" id="active-layers"><span class="active-layer-badge">ZIP {{ zip_code }}</span></div>
-        </section>
+                <p id="map-loading-status" role="status">Layers load when you turn them on.</p>
+            </details>
 
         </div>
-        <section class="sr-map-key" aria-labelledby="map-key-title"><h2 id="map-key-title">Key to visible layers</h2><div id="map-visible-legend"><p>Choose a hazard layer to see its colors and meaning.</p></div><p class="sr-map-extent-note">Layers cover the selected area and do not refresh as you pan. Blank areas may be outside the loaded coverage. A visible zone does not by itself establish a finding at your address.</p></section>
                 <aside class="sr-map-help-panel" aria-label="Understanding mapped findings">
-                    <h2><i class="fas fa-book-open"></i> How to read this map</h2>
+                    <h2>How to read this map</h2>
                     <div><i class="fas fa-circle-check"></i><p><strong>Address point checked</strong>The selected coordinate was compared with an available official layer.</p></div>
                     <div><i class="fas fa-location-dot"></i><p><strong>Mapped match found</strong>The point falls inside that dataset's boundary. This does not predict damage.</p></div>
                     <div><i class="fas fa-location-dot muted"></i><p><strong>No mapped match</strong>The point is outside the displayed boundary; related hazards may still occur.</p></div>
@@ -88,6 +99,8 @@
                             <p><strong>Tsunami areas:</strong> Coastal hazard and evacuation-planning areas.</p>
                             <p><strong>Dam failure inundation area:</strong> A planning boundary showing where water could travel if a mapped dam or critical structure failed. For example, one downstream area may appear in several hypothetical dam scenarios. These boundaries are not predictions or live evacuation maps. Actual evacuation instructions come from local emergency officials.</p>
                             <a href="https://water.ca.gov/programs/all-programs/division-of-safety-of-dams/inundation-maps" target="_blank" rel="noopener noreferrer">Open official DWR/DSOD inundation map source</a>
+                            <a href="https://msc.fema.gov/portal/home" target="_blank" rel="noopener noreferrer">Open FEMA’s Flood Map Service Center</a>
+                            <a href="https://osfm.fire.ca.gov/what-we-do/community-wildfire-preparedness-and-mitigation/fire-hazard-severity-zones" target="_blank" rel="noopener noreferrer">Open CAL FIRE’s Fire Hazard Severity Zone maps</a>
                             {% for evidence in cgs_map_evidence %}
                             {% if evidence.source_url %}<a data-cgs-legend="{{ evidence.map_layer_key }}" href="{{ evidence.source_url }}" target="_blank" rel="noopener noreferrer">Open official CGS source: {{ evidence.dataset_name }}</a>{% endif %}
                             {% endfor %}

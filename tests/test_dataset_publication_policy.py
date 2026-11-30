@@ -124,6 +124,16 @@ class DatasetPublicationPolicyTests(unittest.TestCase):
         )
         self.assertEqual(payload["dataset_id"], "usgs_cgs_faults_local")
 
+    def test_deployed_preview_setting_cannot_publish_unverified_fema_overlay(self):
+        with patch.dict(os.environ, {"DEPLOYMENT_ENV": "staging", VERIFIED_ONLY_ENV: "0"}):
+            payload = self.client.get("/api/flood-zones?zip=94612").get_json()
+            raw = self.client.get("/static/FldHaz.geojson")
+            processed = self.client.get("/static/processed/flood_by_zip/94612.geojson")
+        self.assertEqual(payload["features"], [])
+        self.assertEqual(payload["publication_status"], "withheld_pending_verification")
+        self.assertEqual(raw.status_code, 404)
+        self.assertEqual(processed.status_code, 404)
+
     def test_wildfire_api_fails_closed_when_response_exceeds_payload_budget(self):
         valid_layer = {
             "type": "FeatureCollection",

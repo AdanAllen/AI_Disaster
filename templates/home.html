@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_action_macros.html" import action_item %}
 
 {% block title %}Alameda County Disaster Preparedness Map & Hazard Checker | StayReadyNow{% endblock %}
 
@@ -17,22 +16,6 @@
 
 {% block scripts %}
 <script>
-    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-        anchor.addEventListener('click', function (e) {
-            const targetSelector = this.getAttribute('href');
-            const target = targetSelector ? document.querySelector(targetSelector) : null;
-            if (!target) {
-                return;
-            }
-
-            e.preventDefault();
-            target.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start'
-            });
-        });
-    });
-
     document.addEventListener('DOMContentLoaded', function() {
         const zipRadio = document.getElementById('zip_search');
         const addressRadio = document.getElementById('address_search');
@@ -45,6 +28,7 @@
         const suggestionsContainer = document.getElementById('address-suggestions');
         const suggestionStatus = document.getElementById('address-suggestion-status');
         const exampleAddressButton = document.getElementById('use-example-address');
+        const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
         const loadingPanel = document.getElementById('sr-summary-loading');
         const loadingMessage = document.getElementById('sr-loading-message');
         const loadingSteps = loadingPanel ? Array.from(loadingPanel.querySelectorAll('.sr-loading-steps span')) : [];
@@ -53,6 +37,7 @@
         let suggestionController = null;
         let suggestionRequestSequence = 0;
         let activeSuggestionIndex = -1;
+        let submitting = false;
 
         function toggleSearchType() {
             if (zipRadio.checked) {
@@ -79,10 +64,7 @@
 
         function showMessage(text, type) {
             const messagesDiv = document.getElementById('form-messages');
-            messagesDiv.innerHTML = `<i class="fas fa-${
-                type === 'error' ? 'exclamation-triangle' :
-                type === 'success' ? 'check-circle' : 'info-circle'
-            } me-2"></i>${text}`;
+            messagesDiv.textContent = text;
             messagesDiv.className = `form-messages ${type}`;
             messagesDiv.style.display = 'block';
         }
@@ -167,21 +149,30 @@
             activeSuggestionIndex = -1;
             addressInput.removeAttribute('aria-activedescendant');
             suggestionStatus.textContent = '';
+            suggestionsContainer.replaceChildren();
+            setSuggestionsExpanded(false);
             const query = this.value.trim();
 
             if (query.length < 5) {
-                suggestionsContainer.replaceChildren();
-                setSuggestionsExpanded(false);
                 return;
             }
 
             const requestSequence = suggestionRequestSequence;
             suggestTimeout = setTimeout(async () => {
-                suggestionController = new AbortController();
+                const controller = new AbortController();
+                suggestionController = controller;
+                suggestionStatus.textContent = 'Looking up address matches…';
+                const timeout = window.setTimeout(() => controller.abort(), 12000);
                 try {
-                    const response = await fetch(`/api/location/suggestions?q=${encodeURIComponent(query)}`, {
-                        headers: {'Accept': 'application/json'},
-                        signal: suggestionController.signal
+                    const response = await fetch({{ url_for('location_suggestions') | tojson }}, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({query}),
+                        signal: controller.signal
                     });
                     const data = await response.json();
                     if (requestSequence !== suggestionRequestSequence) {
@@ -206,11 +197,12 @@
                     suggestionStatus.textContent = `${data.candidates.length} address ${data.candidates.length === 1 ? 'match' : 'matches'} available.`;
                     setSuggestionsExpanded(true);
                 } catch (error) {
-                    if (error.name === 'AbortError' || requestSequence !== suggestionRequestSequence) {
+                    if (requestSequence !== suggestionRequestSequence) {
                         return;
                     }
                     showSuggestionStatus('Address lookup is temporarily unavailable. ZIP fallback remains available.');
                 } finally {
+                    window.clearTimeout(timeout);
                     if (requestSequence === suggestionRequestSequence) {
                         suggestionController = null;
                     }
@@ -267,15 +259,8 @@
             }
         });
 
-        exampleAddressButton.addEventListener('click', function() {
-            addressRadio.checked = true;
-            zipRadio.checked = false;
-            toggleSearchType();
-            addressInput.value = '1 Frank H Ogawa Plz, Oakland, CA 94612';
-            candidateInput.value = '';
-            addressInput.dispatchEvent(new Event('input', {bubbles: true}));
-            addressInput.focus();
-            showMessage('Public civic address entered. Choose the verified county match to continue.', 'info');
+        exampleAddressButton.form.addEventListener('submit', function(event) {
+            startAssessment(event, 'Finding Oakland City Hall…', 'address');
         });
 
         document.getElementById('locate-me-btn').addEventListener('click', function() {
@@ -343,7 +328,7 @@
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
-                    'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content
+                    'X-CSRFToken': csrfToken
                 },
                 body: JSON.stringify({latitude: lat, longitude: lon})
             });
@@ -374,18 +359,32 @@
                 e.preventDefault();
                 showMessage('Please enter a complete street address.', 'error');
                 return;
+            } else if (suggestionOptions().length > 1 && !candidateInput.value) {
+                e.preventDefault();
+                addressInput.focus();
+                setSuggestionsExpanded(true);
+                showMessage('Choose a matching address from the list to continue.', 'error');
+                return;
             }
+            startAssessment(e, zipRadio.checked ? 'Checking ZIP location…' : 'Finding address…', zipRadio.checked ? 'zip' : 'address');
+        });
 
+        function startAssessment(event, initialMessage, resultType) {
+            if (submitting) {
+                event.preventDefault();
+                return;
+            }
+            submitting = true;
             if (window.trackStayReadyEvent) {
                 window.trackStayReadyEvent('address_search_submitted', {
                     page: 'home',
                     status: 'submitted',
-                    result_type: zipRadio.checked ? 'zip' : 'address'
+                    result_type: resultType
                 });
             }
 
             const loadingMessages = [
-                zipRadio.checked ? 'Checking ZIP location…' : 'Finding address…',
+                initialMessage,
                 'Preparing available official map checks…',
                 'Waiting for mapped-source responses…',
                 'Keeping unavailable checks separate…',
@@ -394,7 +393,7 @@
             ];
             let loadingIndex = 0;
 
-            this.querySelectorAll('button[type="submit"]').forEach(button => {
+            form.querySelectorAll('button[type="submit"]').forEach(button => {
                 button.dataset.originalContent = button.innerHTML;
                 button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Checking location…';
                 button.disabled = true;
@@ -419,9 +418,10 @@
                     loadingSteps.forEach((step, index) => step.classList.toggle('is-active', index <= loadingIndex));
                 }, 700);
             }
-        });
+        }
 
         window.addEventListener('pageshow', function() {
+            submitting = false;
             if (loadingTimer) {
                 window.clearInterval(loadingTimer);
                 loadingTimer = null;

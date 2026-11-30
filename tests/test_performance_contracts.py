@@ -209,8 +209,9 @@ class MapPerformanceTests(unittest.TestCase):
             "CGS Tsunami Hazard Areas",
         ):
             self.assertIn(label, html)
-        self.assertIn("toggleRiskFocus(highestRisk, false)", html)
-        self.assertIn("Checking official mapped data", html)
+        self.assertIn("Layers load when you turn them on", html)
+        self.assertIn("const requestedLayerMap", html)
+        self.assertNotIn("highestScore", html)
         hazards.assert_not_called()
 
     def test_wildfire_map_response_is_filtered(self):

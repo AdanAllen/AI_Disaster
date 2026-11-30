@@ -9,13 +9,9 @@
     <header class="sr-hazard-guide-hero">
         <div class="container">
             <a class="sr-hazard-back-link" href="{{ url_for('hazards_dashboard') }}"><i class="fas fa-arrow-left"></i> Back to Hazards</a>
-            <span class="section-eyebrow">Hazard guide</span>
             <h1>{{ guide.name }}</h1>
             <p>{{ guide.definition }}</p>
             <div class="sr-hazard-guide-tags">
-                <span>Alameda County hazard</span>
-                <span>Independent educational guide</span>
-                <span>Official public sources checked</span>
                 {% if guide.under_review %}<span>Guide coverage under review</span>{% endif %}
                 {% if guide.has_address %}<span>Address context available</span>{% endif %}
             </div>

@@ -1,0 +1,31 @@
+# StayReadyNow release checklist
+
+## Before staging
+
+- Review the candidate commit and confirm it includes the intended changes already ahead of the deployed branch. Record the current production deploy ID and select a recent healthy rollback target.
+- Run `pytest -q`, `ruff check --select E9,F63,F7,F82 .`, `pip-audit -r requirements.txt`, and `python scripts/validate_release.py`. Follow the technical checks in CI.
+- Run `python scripts/check_location_acceptance.py --live`, `python scripts/verify_evidence_gold_set.py --live --no-write`, and `python scripts/source_change_report.py --fail-on-change`. Review changes using the [dataset review record](dataset-release-review.md).
+- The public-beta validator requires named English safety and mapped-methodology reviewers, dataset decisions, moderated resident research, independent WCAG 2.2 AA review, confirmed operations, and rollout authorization. Record completed evidence in `data/release_approvals.json`. Run `python scripts/validate_release.py --public-beta` before authorizing a public beta.
+
+## Configure Render
+
+1. Deploy the reviewed commit to `stayready-staging` with `render.staging.yaml` as the blueprint path. For a dashboard-managed service, copy the Build Command and Start Command from that file and set **Health Check Path** to `/api/ready`. The build installs dependencies, generates FEMA and CAL FIRE display slices, and validates the artifacts before Gunicorn starts.
+2. Set `DEPLOYMENT_ENV=staging`, `FLASK_ENV=production`, and `STAYREADY_REQUIRE_VERIFIED_DATASETS=1`. Generate a stable `FLASK_SECRET_KEY` with at least 32 characters and share it across the workers for that environment. The repo selects Python 3.12 in `.python-version`. Remove any conflicting `PYTHON_VERSION` override. [Render Python versions](https://render.com/docs/python-version)
+3. In the web service’s **Environment** settings, set `REDIS_URL` from the same-region Key Value instance. The blueprint references `stayready-staging-state` by `connectionString`. For production the service names are `stayready` and `stayready-state`, and `DEPLOYMENT_ENV=production`. Keep staging and production on separate Key Value instances because their cache keys share the same prefix. [Render Key Value](https://render.com/docs/key-value)
+4. Set `ARCGIS_GEOCODING_TOKEN` only if enabling the optional address fallback. Keep the credential server-side.
+5. Confirm `GET /api/health` returns 200 and reports Redis. Confirm `GET /api/ready` returns 200 with all checks true. Startup rejects a missing or unreachable deployed Redis connection. During an outage, readiness returns 503. Check the internal connection string and network settings when `ephemeral_state` or `shared_state` fails. Rebuild and inspect the release validation output when `required_local_artifacts` fails. [Render health checks](https://render.com/docs/health-checks)
+
+For staging smoke tests, check Oakland City Hall, a second civic address in another city, and a ZIP. Refresh each result, then open a map layer and toggle it off and back on. Run a second session in a private window to verify isolation. Verify an expired result can restart the address check. Inspect desktop and mobile, browser errors, access logs, and each submission state. Check that reverse-proxy logs exclude request bodies and redact sensitive query strings used by legacy clients.
+
+## Optional Supabase intake setup
+
+- The StayReadyNow project was reported inactive during the November 29 audit. Open **Project Overview** and restore the project if Studio offers that action. Use the existing backup restore process if needed. Confirm recovery and access in staging before setting production credentials. [Supabase project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)
+- In Supabase, confirm `public.email_interests` and `public.feedback_submissions` match `supabase/migrations/003_create_feedback_and_interest_tables.sql`. Apply it to a new environment if the tables are absent. Confirm the Data API is enabled for `public`, RLS is enabled on both tables, and privileges are granted to `service_role` with grants revoked from `anon` and `authenticated`. [Securing the Supabase Data API](https://supabase.com/docs/guides/api/securing-your-api)
+- Copy the project URL to Render as `SUPABASE_URL` and its current server-side secret to `SUPABASE_SECRET_KEY`. Keep the secret out of repository files, browser code, and logs. The separate `SUPABASE_ENABLED` flag and `SUPABASE_ANON_KEY` configure the optional legacy official-data reader. [Supabase API keys](https://supabase.com/docs/guides/api/api-keys)
+- Test feedback, organization interest, and signup in staging with synthetic contact details. Confirm the rows and consent timestamps in the database, repeat signup to confirm one row per email, and verify an unavailable backend never produces a success message. Establish an owner for deletion requests and for removing feedback rows past `retention_expires_at`. The update list records opt-ins for future campaigns. Outreach and unsubscribe handling require a separate operational setup.
+
+## Release and rollback
+
+1. Keep automatic deploys off while reviewing the candidate. After the owner authorizes release, manually deploy the exact staging-tested commit to `stayready`. Confirm its environment matches the production blueprint before admitting traffic. [Render deploys](https://render.com/docs/deploys)
+2. Check both health routes, the public civic example, a mobile map, sources, and disabled or live submission state. Confirm mapped results and overlays reflect their actual registry review status. Watch readiness, GIS errors, latency, and JavaScript failures.
+3. If readiness stays down, results disappear, or the release exposes misleading evidence or private data, open the Render service’s **Deploys** tab and select **Rollback** on the retained healthy deploy. Confirm both health endpoints and repeat the civic and map smoke tests. Review Redis and secrets separately because not every external configuration change rolls back with code. If the prior deploy would expose unapproved layers or fabricated geometry, keep traffic on an independently reviewed limited preview until the operator has a safe target. [Render rollbacks](https://render.com/docs/rollbacks)

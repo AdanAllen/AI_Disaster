@@ -11,7 +11,7 @@
 1. Confirm the release ID, environment, first failing time, and affected aggregate result types. Do not copy resident addresses or coordinates into tickets or logs.
 2. Disable or mark only the affected data source unavailable. An external GIS outage must not take down the summary.
 3. For any SEV-1, restore the previously retained immutable Render release.
-4. Verify `/api/health`, `/api/ready`, address confirmation, expired-result behavior, one English journey, and one approved Spanish journey.
+4. Verify `/api/health`, `/api/ready`, address confirmation, expired-result behavior, one English journey, and a representative enabled map layer. Follow the [release checklist](release-checklist.md) for the Render rollback steps.
 5. Record the decision, owner, reviewer, affected source edition, and time. Reopen traffic only after the original rollback trigger is resolved.
 
 ## Rollout gates

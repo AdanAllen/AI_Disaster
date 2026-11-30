@@ -7,7 +7,7 @@
 {% block content %}
 <section class="py-5">
     <div class="container">
-        <div class="surface-card p-4 p-lg-5 mx-auto" style="max-width: 900px;">
+        <div class="surface-card p-4 p-lg-5 mx-auto sr-policy-card">
             <span class="section-eyebrow">Privacy Basics</span>
             <h1 class="display-6 fw-bold mb-3">What StayReady uses, and what it does not save</h1>
             <p class="lead">
@@ -18,8 +18,9 @@
             <p>
                 When you enter an address, StayReady first checks the official Alameda County Address Points service.
                 If no county match exists, an authenticated ArcGIS World Geocoding fallback may be used. Your browser
-                receives opaque address candidates without coordinates. StayReady may then contact official public map
-                services to check mapped hazard information.
+                sends suggestions in a request body and receives candidates without coordinates. Geocoding providers receive
+                the lookup needed to find the address. Official map providers may receive a point or nearby map window, and
+                OpenStreetMap receives requests for the visible map tiles. These providers apply their own logging policies.
             </p>
 
             <h2 class="h4 mt-4">Temporary result state</h2>

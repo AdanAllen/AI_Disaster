@@ -228,7 +228,7 @@ class RiskSummaryMappedFindingsTests(unittest.TestCase):
 
     def test_summary_separates_significant_checked_and_unavailable_results(self):
         html = _render()
-        self.assertIn("Your main hazard picture", html)
+        self.assertIn('id="main-picture-title">Hazard findings', html)
         self.assertIn("Direct mapped concern", html)
         self.assertIn("Checked, no mapped match found", html)
         self.assertIn("Information unavailable", html)
@@ -252,11 +252,11 @@ class RiskSummaryMappedFindingsTests(unittest.TestCase):
         self.assertIn("Alquist-Priolo", html)
         self.assertIn("Very High", html)
         self.assertIn("Address-specific map information is temporarily unavailable.", html)
-        self.assertIn("Another map source was unavailable; it was not treated as a safer result.", html)
+        self.assertIn("One or more other checks were unavailable.", html)
 
     def test_actions_are_consolidated_not_repeated_in_rows(self):
         html = _render()
-        self.assertEqual(html.count("Take one practical step now"), 1)
+        self.assertEqual(html.count("Start with one step"), 1)
         self.assertEqual(html.count("Sign up for official alerts"), 1)
         self.assertNotIn("What to do next", html)
         self.assertNotIn("During, after, and recovery", html)

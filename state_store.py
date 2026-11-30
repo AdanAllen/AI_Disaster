@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import tempfile
 
 from cachelib import FileSystemCache, RedisCache
@@ -40,6 +41,7 @@ def create_ephemeral_store(default_timeout: int):
                 redis_url,
                 socket_connect_timeout=2,
                 socket_timeout=2,
+                retry_on_timeout=False,
                 health_check_interval=30,
             )
             client.ping()
@@ -48,9 +50,12 @@ def create_ephemeral_store(default_timeout: int):
                 default_timeout=default_timeout,
                 key_prefix="stayready:",
             )
-        except Exception as error:
+        except Exception:
             if shared_state_required:
-                raise RuntimeError("REDIS_URL is configured but shared state could not start.") from error
+                raise RuntimeError(
+                    "REDIS_URL is configured but shared state could not start. "
+                    "Check the service connection and credentials."
+                ) from None
 
     if shared_state_required:
         raise RuntimeError(
@@ -69,11 +74,10 @@ def store_backend_name(store) -> str:
 
 
 def store_is_ready(store) -> bool:
-    probe_key = "readiness-probe"
+    probe_key = f"readiness-probe:{secrets.token_hex(12)}"
     try:
-        store.set(probe_key, {"ok": True}, timeout=5)
-        ready = store.get(probe_key) == {"ok": True}
-        store.delete(probe_key)
-        return ready
+        if not store.set(probe_key, True, timeout=5):
+            return False
+        return store.get(probe_key) is True and bool(store.delete(probe_key))
     except Exception:
         return False

@@ -94,6 +94,20 @@ def validate(public_beta=False):
         if not (ROOT / relative).is_file():
             errors.append(f"missing self-hosted asset: {relative}")
 
+    for layer in ("flood_by_zip", "wildfire_by_zip"):
+        directory = ROOT / "static" / "processed" / layer
+        try:
+            manifest = load_json(directory / "manifest.json")
+            slices = manifest["files"]
+            if not slices or len(slices) != manifest["zip_count"]:
+                raise ValueError("empty or inconsistent manifest")
+            for zip_code, metadata in slices.items():
+                path = directory / f"{zip_code}.geojson"
+                if not path.is_file() or path.stat().st_size != metadata["bytes"]:
+                    errors.append(f"{layer}: missing or incomplete display slice for ZIP {zip_code}")
+        except (OSError, TypeError, KeyError, ValueError):
+            errors.append(f"{layer}: missing or invalid display manifest")
+
     catalog = load_json("data/i18n/critical_journey.json")
     required_keys = set(catalog["required_keys"])
     if not required_keys.issubset(catalog["locales"]["en"]["messages"]):

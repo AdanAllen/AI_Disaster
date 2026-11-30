@@ -21,7 +21,7 @@ class PublicAdviceSurfaceTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('data-action-id="portable_go_bag"', html)
         self.assertNotIn('data-action-id="protect_critical_documents"', html)
-        self.assertIn("Choose a first action, explore the map, or check the original source.", html)
+        self.assertIn("Choose a preparedness step for your household and see the official guidance behind it.", html)
         self.assertNotIn(
             "Build a go-bag, alert plan, and utility safety plan.",
             html,
@@ -31,10 +31,9 @@ class PublicAdviceSurfaceTests(unittest.TestCase):
         response = self.client.get("/resources")
         html = response.get_data(as_text=True)
         self.assertEqual(response.status_code, 200)
-        self.assertIn(
-            "Each link takes you to the agency responsible for the guidance.",
-            html,
-        )
+        self.assertIn('href="https://www.ready.gov/kit"', html)
+        self.assertIn('href="https://www.ready.gov/plan"', html)
+        self.assertIn("AC Alert is the official notification system for Alameda County", html)
         self.assertNotIn("Start with one bag", html)
         self.assertNotIn("Match supplies to your household", html)
         self.assertNotIn("every household should keep ready", html)

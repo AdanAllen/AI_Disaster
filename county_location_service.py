@@ -129,16 +129,20 @@ class LocationCandidate:
 
 
 def _arcgis_get(url: str, params: dict[str, Any]) -> dict[str, Any]:
-    response = requests.get(
-        url,
-        params={"f": "json", **params},
-        timeout=REQUEST_TIMEOUT,
-        headers={"User-Agent": "StayReadyNow/2.0 location-service"},
-    )
-    response.raise_for_status()
-    payload = response.json()
-    if payload.get("error"):
-        raise LocationServiceError(payload["error"].get("message", "ArcGIS request failed"))
+    try:
+        response = requests.get(
+            url,
+            params={"f": "json", **params},
+            timeout=REQUEST_TIMEOUT,
+            headers={"User-Agent": "StayReadyNow/2.0 location-service"},
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except (requests.RequestException, ValueError):
+        # The request URL can contain an address, coordinates, or a service token.
+        raise LocationServiceError("The official location service could not be reached.") from None
+    if not isinstance(payload, dict) or payload.get("error"):
+        raise LocationServiceError("The official location service returned an invalid response.")
     return payload
 
 
@@ -428,11 +432,18 @@ def resolve_jurisdiction(
         raise UnsupportedLocationInput(
             "That point is outside Alameda County. No result was created."
         )
-    version = (
-        f"city:{_layer_version(CITY_BOUNDARY_LAYER_URL)};"
-        f"unincorporated:{_layer_version(UNINCORPORATED_BOUNDARY_LAYER_URL)}"
-    )
-    return incorporated, community, is_unincorporated, version
+    layers = [("city", CITY_BOUNDARY_LAYER_URL)]
+    if not incorporated:
+        layers.append(("unincorporated", UNINCORPORATED_BOUNDARY_LAYER_URL))
+    versions = []
+    for name, layer in layers:
+        try:
+            version = _layer_version(layer)
+        except LocationServiceError:
+            # An authoritative geometry response can succeed while metadata is down.
+            version = "version-unknown"
+        versions.append(f"{name}:{version}")
+    return incorporated, community, is_unincorporated, ";".join(versions)
 
 
 def resolve_candidate(candidate: LocationCandidate) -> ResolvedLocation:

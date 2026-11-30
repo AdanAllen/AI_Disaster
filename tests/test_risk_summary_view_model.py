@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import hazard_priority
+from geospatial.service import WITHHELD_MESSAGE
 from risk_summary_view_model import build_canonical_risk_summary
 
 
@@ -261,12 +262,12 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
 
     def test_template_and_css_define_adaptive_evidence_cards(self):
         template = (BASE_DIR / "templates" / "_risk_summary_reference.html").read_text(encoding="utf-8")
-        css = (BASE_DIR / "static" / "css" / "stayready.css").read_text(encoding="utf-8")
+        css = (BASE_DIR / "static" / "css" / "product.css").read_text(encoding="utf-8")
         for label in (
-            "Your main hazard picture",
+            "Hazard findings",
             "Address point",
             "Local planning context",
-            "StayReady interpretation",
+            "What this means",
             "What StayReady cannot determine",
         ):
             self.assertIn(label, template)
@@ -275,6 +276,29 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
         self.assertIn(".sr-hazard-evidence-list", css)
         self.assertIn(".sr-hazard-evidence-grid", css)
         self.assertIn("grid-template-columns: 1fr;", css)
+
+    def test_unpublished_and_outside_coverage_have_distinct_display_states(self):
+        for status, limitations, display in (
+            ("not_checked", [WITHHELD_MESSAGE], "withheld"),
+            ("not_covered", ["The location is outside the dataset boundary."], "outside_coverage"),
+        ):
+            with self.subTest(status=status):
+                record = evidence(matched=None, dataset="Official flood map", label="")
+                record.update({
+                    "evidence_status": status,
+                    "status": "not_checked",
+                    "limitations": limitations,
+                })
+                model = build_canonical_risk_summary(
+                    location(),
+                    [hazard("flood", exposure="not_checked", data_status="not_checked", records=[record])],
+                    [],
+                )
+                address = model["hazards"][0]["address_evidence"]
+                self.assertEqual(address["display_outcome"], display)
+                self.assertEqual(address["records"][0]["display_state"], display)
+                self.assertFalse(address["mapped_matches"])
+                self.assertFalse(address["nonmatches"])
 
 
 if __name__ == "__main__":

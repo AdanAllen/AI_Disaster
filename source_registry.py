@@ -254,6 +254,7 @@ def source_page_payload() -> Dict:
             for value in (
                 source.get("name", ""),
                 source.get("agency", ""),
+                (source.get("source_id") or "").replace("_", " "),
                 source.get("geographic_scope", ""),
                 source.get("source_type", ""),
                 " ".join(source.get("hazards", [])),

@@ -122,6 +122,28 @@ class CountyLocationApiTests(unittest.TestCase):
         self.assertNotIn("37.7993", serialized)
         self.assertNotIn("-122.2634", serialized)
 
+    @patch("app.suggest_locations", return_value=[county_candidate()])
+    def test_browser_suggestions_post_body_is_private_and_csrf_protected(self, suggest):
+        with patch.dict(stayready.app.config, {"TESTING": False, "WTF_CSRF_ENABLED": True}):
+            self.assertEqual(self.client.post("/api/location/suggestions", json={}).status_code, 400)
+            html = self.client.get("/").get_data(as_text=True)
+            token = html.split('<meta name="csrf-token" content="', 1)[1].split('"', 1)[0]
+            response = self.client.post(
+                "/api/location/suggestions",
+                json={"query": county_candidate().display_label},
+                headers={"X-CSRFToken": token},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        suggest.assert_called_once_with(county_candidate().display_label, limit=5)
+
+    def test_malformed_location_payloads_return_client_errors(self):
+        for endpoint in ("suggestions", "resolve", "reverse"):
+            with self.subTest(endpoint=endpoint):
+                response = self.client.post(f"/api/location/{endpoint}", json=["invalid"])
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("error", response.get_json())
+
     @patch("app.resolve_candidate", return_value=county_resolution())
     def test_resolve_stores_private_state_and_returns_opaque_result(self, _resolve):
         stayready.save_location_candidate(county_candidate())

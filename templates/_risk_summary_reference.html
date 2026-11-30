@@ -7,10 +7,16 @@
     <div class="container">
         <div class="sr-empty-state-inner">
             <span class="sr-empty-state-icon" aria-hidden="true"><i class="fas fa-location-dot"></i></span>
+            {% if state_unavailable %}
+            <h1 id="empty-summary-title">Your saved summary is temporarily unavailable</h1>
+            <p>Try opening it again in a moment.</p>
+            <a class="btn sr-button sr-button-primary" href="{{ url_for('risk_summary') }}">Try again</a>
+            {% else %}
             <h1 id="empty-summary-title">Check an address to see local hazard evidence</h1>
-            <p>StayReady needs an Alameda County street address before it can compare a point with official map layers.</p>
+            <p>Summaries expire after 30 minutes of inactivity. Enter an Alameda County address to start a new check.</p>
             <a class="btn sr-button sr-button-primary" href="{{ url_for('home') }}#get-started">Check my address</a>
-            <small>ZIP fallback is broad area context only and cannot produce address findings.</small>
+            <small>You can also enter a ZIP code for area-wide preparedness guidance.</small>
+            {% endif %}
         </div>
     </div>
 </section>
@@ -20,54 +26,109 @@
 {% set quality = canonical_summary.result_quality | default({}) %}
 {% set summary_location = location_context | default({}) %}
 {% set is_zip_fallback = (summary_location.location_mode | default("")) == "zip" %}
+{% set is_map_pin = (summary_location.location_mode | default("")) == "map_pin" %}
 {% set resident_city = resident_plan.address_summary.city | default("") %}
 
 <header class="sr-summary-header">
-    <div class="container">
-        {% if warning_message %}
-        <div class="sr-alert sr-alert-warning" role="status" data-analytics-unavailable>
-            <strong>Some information could not be checked.</strong> {{ warning_message }} Valid returned findings remain below.
-        </div>
-        {% endif %}
-        <div class="sr-summary-title-row">
-            <div>
-                <span class="sr-section-kicker">Address-specific preparedness</span>
-                <h1>Your local hazard summary</h1>
-                <p>{% if is_zip_fallback %}Broad ZIP fallback context only—no address-level map findings are inferred.{% else %}What the available maps show, what remains unknown, and how you can prepare.{% endif %}</p>
+    <div class="container sr-report-header">
+        <div class="sr-report-heading">
+            <p class="sr-report-context"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {% if is_example_location %}Example location · Oakland City Hall{% elif is_zip_fallback %}ZIP-area preparedness{% elif is_map_pin %}Selected map point{% else %}Alameda County{% endif %}</p>
+            <h1>Your local hazard summary</h1>
+            <p class="sr-report-location">{{ resident_plan.address_summary.display_name }}</p>
+            <div class="sr-report-links">
+                <a href="{{ url_for('home') }}#get-started">Change location</a>
+                <a href="{{ url_for('map') }}">Explore the map <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
             </div>
-            <a class="btn sr-button sr-button-secondary" href="{{ url_for('home') }}#get-started">Change address</a>
         </div>
-
-        <section class="sr-result-quality" aria-labelledby="result-quality-title">
-            <div class="sr-result-location">
-                <span aria-hidden="true"><i class="fas fa-location-dot"></i></span>
-                <div><h2 id="result-quality-title">{{ resident_plan.address_summary.display_name }}</h2><p>Exact coordinates are not displayed.</p></div>
-            </div>
+        <section class="sr-result-quality" aria-label="Location and map check details">
             <dl>
                 <div><dt>Jurisdiction</dt><dd>{{ resident_city or "Not verified" }}{% if resident_plan.address_summary.county %}, {{ resident_plan.address_summary.county }}{% endif %}</dd></div>
-                <div><dt>ZIP</dt><dd>{{ resident_plan.address_summary.zip_code or "Not verified" }}</dd></div>
-                <div><dt>Result precision</dt><dd>{{ quality.precision_label or resident_plan.address_summary.precision_label }}</dd></div>
-                <div><dt>Source checks</dt><dd class="is-{% if quality.unavailable_check_count %}warning{% else %}ready{% endif %}">{{ quality.status_label }}</dd></div>
+                <div><dt>Location type</dt><dd>{{ quality.precision_label or resident_plan.address_summary.precision_label }}</dd></div>
+                <div class="sr-report-source-checks"><dt>Map checks</dt><dd>{{ 'Street address needed for address-level findings' if is_map_pin else quality.status_label }}</dd></div>
             </dl>
-            <p class="sr-result-quality-note">{{ quality.geocoding_note }}</p>
+            {% if is_zip_fallback or is_map_pin %}
+            <p class="sr-result-quality-note">{% if is_zip_fallback %}{{ quality.geocoding_note }}{% else %}This location was placed on the map. Address-level findings require a confirmed street address.{% endif %}</p>
+            {% else %}
+            <details class="sr-result-quality-note">
+                <summary>About location precision</summary>
+                <p>{{ quality.geocoding_note }}</p>
+            </details>
+            {% endif %}
         </section>
     </div>
 </header>
 
-<nav class="container sr-summary-jump" aria-label="Your summary"><a href="#top-concerns">1. Understand the findings</a><a href="#next-actions-title">2. Choose a first action</a><a href="{{ url_for('map') }}">3. Explore the map</a></nav>
 <div class="sr-summary-main">
     <div class="container">
+        {% if warning_message %}
+        <div class="sr-alert sr-alert-warning" role="status" data-analytics-unavailable>
+            <strong>Some information could not be checked.</strong> {{ warning_message }}
+        </div>
+        {% endif %}
+        <nav class="sr-summary-jump" aria-label="Your summary">
+            <a href="#top-concerns">Hazard findings</a><a href="#next-actions-title">First steps</a><a href="#unknowns-title">What’s unknown</a><a href="#report-methodology">Sources and methods</a>
+        </nav>
+        <div class="sr-report-body">
+        <section class="sr-next-actions" aria-labelledby="next-actions-title">
+            <header><h2 id="next-actions-title">Start with one step</h2></header>
+            {% set first_action = resident_plan.what_to_do_now[0] if resident_plan.what_to_do_now else none %}
+            {% if first_action %}
+            <article class="sr-first-action"
+                     data-first-action-planner
+                     data-action-id="{{ first_action.action.action_id }}"
+                     data-storage-key="stayReadyActionProgress-v1"
+                     aria-labelledby="first-action-title">
+                <div class="sr-first-action-copy">
+                    <div>
+                        <h3 id="first-action-title">{{ first_action.action.title }}</h3>
+                        <p>{{ first_action.action.instruction }}</p>
+                        <small>{{ first_action.hazard }} preparedness</small>
+                    </div>
+                </div>
+                <fieldset class="sr-action-progress" aria-describedby="first-action-storage-note first-action-progress-status">
+                    <legend>Update your progress</legend>
+                    <div class="sr-action-progress-options">
+                        <label><input type="radio" name="first-action-status" value="done"> <span>Done</span></label>
+                        <label><input type="radio" name="first-action-status" value="already_done"> <span>Already done</span></label>
+                        <label><input type="radio" name="first-action-status" value="not_now"> <span>Not now</span></label>
+                    </div>
+                </fieldset>
+                <div class="sr-action-progress-footer">
+                    <p id="first-action-progress-status" class="sr-action-progress-status" role="status" aria-live="polite">No progress saved for this action.</p>
+                    <button type="button" class="sr-action-reset" data-action-reset hidden>Clear saved progress</button>
+                </div>
+                <p id="first-action-storage-note" class="sr-action-storage-note"><i class="fas fa-lock" aria-hidden="true"></i> Progress is stored only in this browser using a generic action ID. Your address and hazard findings are not stored with it.</p>
+            </article>
+            {% endif %}
+
+            {% if resident_plan.what_to_do_now[1:5] %}
+            <details class="sr-follow-up-actions">
+                <summary>More steps for your household</summary>
+                <ol>
+                    {% for item in resident_plan.what_to_do_now[1:5] %}
+                    <li><span>{{ loop.index + 1 }}</span><div><strong>{{ item.action.title }}</strong><p>{{ item.action.instruction }}</p><small>Shown for: {{ item.hazard }}</small></div></li>
+                    {% endfor %}
+                </ol>
+            </details>
+            {% endif %}
+
+            <div class="sr-action-plan-tools">
+                <button type="button" class="btn sr-button sr-button-primary" data-print-action-plan><i class="fas fa-print" aria-hidden="true"></i> Print my action plan</button>
+                <a class="btn sr-button sr-button-secondary" href="{{ url_for('resources') }}">Browse official preparedness resources</a>
+            </div>
+            <p class="sr-print-privacy-note">Printing uses your browser’s print dialog; StayReady does not upload or email the plan.</p>
+        </section>
+
         <section class="sr-main-picture" id="top-concerns" aria-labelledby="main-picture-title">
             <header class="sr-summary-section-heading">
-                <span class="sr-section-kicker">Your main hazard picture</span>
-                <h2 id="main-picture-title">What deserves your attention</h2>
-                <p>These labels help organize your next steps. They are not government risk ratings; the original map findings appear below.</p>
+                <h2 id="main-picture-title">Hazard findings</h2>
+                <p>See what the sources returned for this location. Open each finding for its sources and limits.</p>
             </header>
 
             {% if is_zip_fallback %}
             <div class="sr-zip-fallback-panel">
                 <strong>ZIP fallback cannot identify a property or map intersection.</strong>
-                <p>Enter a street address for address-point checks. Any ZIP values shown elsewhere are broad preparedness context only.</p>
+                <p>Broad ZIP fallback context only. Enter a street address to check available layers at a point.</p>
             </div>
             {% else %}
             <div class="sr-hazard-evidence-list">
@@ -76,8 +137,14 @@
                     <header>
                         <span class="sr-risk-icon" aria-hidden="true"><i class="fas {% if 'wildfire' in hazard.hazard_id %}fa-fire{% elif 'flood' in hazard.hazard_id %}fa-water{% elif 'tsunami' in hazard.hazard_id %}fa-house-flood-water{% elif 'landslide' in hazard.hazard_id %}fa-mountain{% elif 'dam' in hazard.hazard_id %}fa-bridge-water{% else %}fa-house-crack{% endif %}"></i></span>
                         <div><h3>{{ hazard.hazard_name }}</h3><p>{{ hazard.descriptor }}</p></div>
-                        <span class="sr-attention-badge is-{{ hazard.attention.category }}">{{ hazard.attention.label }}</span>
+                        <span class="sr-report-outcome is-{{ hazard.address_evidence.display_outcome | default(hazard.address_evidence.outcome) }}">{{ hazard.address_evidence.label }}</span>
                     </header>
+                    <p class="sr-report-finding">{{ hazard.address_evidence.findings[0] if hazard.address_evidence.findings else hazard.address_evidence.explanation }}</p>
+                    {% if hazard.address_evidence.has_source_failures and hazard.address_evidence.outcome != "data_unavailable" %}
+                    <p class="sr-report-source-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> One or more other checks were unavailable.</p>
+                    {% endif %}
+                    <details class="sr-evidence-details">
+                        <summary>Official source details and all returned checks</summary>
 
                     <div class="sr-hazard-evidence-grid">
                         <section class="sr-evidence-snapshot">
@@ -89,9 +156,9 @@
                                 <p>{{ hazard.address_evidence.explanation }}</p>
                             {% endif %}
                             {% if hazard.address_evidence.proximity and hazard.address_evidence.outcome != "proximity_context" %}
-                            <p class="sr-proximity-note"><strong>Near address:</strong> {{ hazard.address_evidence.proximity[0].finding }}</p>
+                            <p class="sr-proximity-note"><strong>Nearby feature</strong><br>{{ hazard.address_evidence.proximity[0].finding }}</p>
                             {% endif %}
-                            {% if hazard.address_evidence.has_source_failures %}<small class="sr-inline-warning"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Another map source was unavailable; it was not treated as a safer result.</small>{% endif %}
+                            {% if hazard.address_evidence.has_source_failures %}<small class="sr-inline-warning"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> One or more other checks were unavailable.</small>{% endif %}
                         </section>
 
                         <section class="sr-local-context-snapshot">
@@ -109,7 +176,8 @@
                         </section>
 
                         <section class="sr-interpretation">
-                            <span class="sr-scope-label">StayReady interpretation</span>
+                            <span class="sr-scope-label">What this means</span>
+                            <p><strong>{{ hazard.attention.label }}</strong></p>
                             <p>{{ hazard.interpretation }}</p>
                         </section>
                     </div>
@@ -122,15 +190,14 @@
                         </div>
                     </footer>
 
-                    <details class="sr-evidence-details">
-                        <summary>Official source details and all returned checks</summary>
                         <div class="sr-evidence-record-list">
                         {% for record in hazard.address_evidence.records %}
                             <section>
-                                <div><span class="sr-evidence-status is-{{ record.status }}">{{ record.status_label }}</span><span class="sr-scope-label">{{ record.geographic_scope }}</span></div>
+                                <div><span class="sr-evidence-status is-{{ record.display_state | default(record.status) }}">{{ record.status_label }}</span><span class="sr-scope-label">{{ record.geographic_scope }}</span></div>
                                 <h4>{{ record.dataset_name }}</h4>
                                 <p>{{ record.finding }}</p>
                                 <small>{{ record.source_agency or "Official public source" }} · {% if record.review_status == "official_provisional" %}Official source, provisional StayReady integration{% else %}{{ record.review_status | replace('_', ' ') | title }}{% endif %}{% if record.checked_at %} · checked {{ record.checked_at }}{% endif %}</small>
+                                {% if record.limitations %}<p class="sr-record-limit">{{ record.limitations[0] }}</p>{% endif %}
                                 {% if record.source_url %}<a href="{{ record.source_url }}" target="_blank" rel="noopener noreferrer">Open official source</a>{% endif %}
                             </section>
                         {% else %}
@@ -154,70 +221,16 @@
             {% endif %}
         </section>
 
+
+        </div>
+
         <section class="sr-unknowns" aria-labelledby="unknowns-title">
-            <div><span class="sr-section-kicker">Known limits</span><h2 id="unknowns-title">What StayReady cannot determine</h2><p>A mapped finding describes the checked source—not the building, household, or future event.</p></div>
+            <div><h2 id="unknowns-title">What StayReady cannot determine</h2><p>Each finding describes what a source shows at the checked point. These details need other information.</p></div>
             <ul>{% for item in canonical_summary.unknowns %}<li><i class="fas fa-circle-question" aria-hidden="true"></i>{{ item }}</li>{% endfor %}</ul>
         </section>
 
-        <section class="sr-next-actions" aria-labelledby="next-actions-title">
-            <header><span class="sr-section-kicker">What to do first</span><h2 id="next-actions-title">Take one practical step now</h2><p>Start with one source-backed action. Completing one useful step is more valuable than trying to finish a long checklist at once.</p></header>
-            {% set first_action = resident_plan.what_to_do_now[0] if resident_plan.what_to_do_now else none %}
-            {% if first_action %}
-            <article class="sr-first-action"
-                     data-first-action-planner
-                     data-action-id="{{ first_action.action.action_id }}"
-                     data-storage-key="stayReadyActionProgress-v1"
-                     aria-labelledby="first-action-title">
-                <div class="sr-first-action-copy">
-                    <span class="sr-first-action-number" aria-hidden="true">1</span>
-                    <div>
-                        <span class="sr-scope-label">Do this first</span>
-                        <h3 id="first-action-title">{{ first_action.action.title }}</h3>
-                        <p>{{ first_action.action.instruction }}</p>
-                        <small>Recommended for: {{ first_action.hazard }}</small>
-                    </div>
-                </div>
-                <fieldset class="sr-action-progress" aria-describedby="first-action-storage-note first-action-progress-status">
-                    <legend>Update your progress</legend>
-                    <div class="sr-action-progress-options">
-                        <label><input type="radio" name="first-action-status" value="done"> <span>Done</span></label>
-                        <label><input type="radio" name="first-action-status" value="already_done"> <span>Already done</span></label>
-                        <label><input type="radio" name="first-action-status" value="not_now"> <span>Not now</span></label>
-                    </div>
-                </fieldset>
-                <div class="sr-action-progress-footer">
-                    <p id="first-action-progress-status" class="sr-action-progress-status" role="status" aria-live="polite">No progress saved for this action.</p>
-                    <button type="button" class="sr-action-reset" data-action-reset hidden>Clear saved progress</button>
-                </div>
-                <p id="first-action-storage-note" class="sr-action-storage-note"><i class="fas fa-lock" aria-hidden="true"></i> Progress is stored only in this browser using a generic action ID. Your address and hazard findings are not stored with it.</p>
-            </article>
-            {% endif %}
-
-            {% if resident_plan.what_to_do_now[1:5] %}
-            <div class="sr-follow-up-actions">
-                <h3>Then consider</h3>
-                <ol>
-                    {% for item in resident_plan.what_to_do_now[1:5] %}
-                    <li><span>{{ loop.index + 1 }}</span><div><strong>{{ item.action.title }}</strong><p>{{ item.action.instruction }}</p><small>Shown for: {{ item.hazard }}</small></div></li>
-                    {% endfor %}
-                </ol>
-            </div>
-            {% endif %}
-
-            <div class="sr-action-plan-tools">
-                <button type="button" class="btn sr-button sr-button-primary" data-print-action-plan><i class="fas fa-print" aria-hidden="true"></i> Print my action plan</button>
-                <a class="btn sr-button sr-button-secondary" href="{{ url_for('resources') }}">Browse official preparedness resources</a>
-            </div>
-            <p class="sr-print-privacy-note">Printing uses your browser’s print dialog; StayReady does not upload or email the plan.</p>
-        </section>
-
-        <section class="sr-map-bridge" aria-labelledby="map-bridge-title">
-            <div><span class="sr-section-kicker">Visualize the evidence</span><h2 id="map-bridge-title">See these findings on the map</h2><p>The map opens centered on the saved location. Layers remain separate so polygon boundaries, fault traces, and the address point are not confused.</p></div>
-            <a class="btn sr-button sr-button-primary" href="{{ url_for('map') }}">Open the hazard map</a>
-        </section>
-
-        <details class="sr-summary-methodology">
-            <summary>Complete evidence coverage, other hazards, and limitations</summary>
+        <details class="sr-summary-methodology" id="report-methodology">
+            <summary>Sources, methods, and other local hazards</summary>
             <div class="sr-summary-methodology-grid">
                 <section><h3>Checks returned</h3><ul>{% for item in resident_plan.checks['checked'] %}<li>{{ item }}</li>{% else %}<li>No address source check was returned.</li>{% endfor %}</ul></section>
                 <section><h3>Unavailable or unsupported</h3><ul>{% for item in resident_plan.checks.not_checked %}<li>{{ item }}</li>{% else %}<li>No additional unavailable check was reported.</li>{% endfor %}</ul></section>

@@ -514,7 +514,7 @@ class RenderedLimitationsTests(unittest.TestCase):
                 warning_message=None,
                 empty_state=False,
             )
-        self.assertIn("Complete evidence coverage, other hazards, and limitations", html)
+        self.assertIn("Sources, methods, and other local hazards", html)
         self.assertIn("Important limits", html)
         self.assertIn("Official layer unavailable", html)
 

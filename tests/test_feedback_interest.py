@@ -31,6 +31,9 @@ class FeedbackRouteTests(unittest.TestCase):
         stayready.app.config.update(TESTING=True, WTF_CSRF_ENABLED=True)
         self.client = stayready.app.test_client()
         reset_rate_limits()
+        config = patch("app.get_submission_config_status", return_value={"configured": True})
+        self.submission_config = config.start()
+        self.addCleanup(config.stop)
 
     def feedback_token(self, query=""):
         response = self.client.get(f"/feedback{query}")
@@ -104,7 +107,7 @@ class FeedbackRouteTests(unittest.TestCase):
         self.assertNotIn("user_agent", payload)
 
     @patch("app.save_feedback_submission")
-    def test_honeypot_returns_success_without_storage(self, save):
+    def test_honeypot_does_not_display_success_or_store_data(self, save):
         token = self.feedback_token()
         response = self.client.post(
             "/feedback",
@@ -114,6 +117,8 @@ class FeedbackRouteTests(unittest.TestCase):
             ),
         )
         self.assertIn("status=success", response.headers["Location"])
+        html = self.client.get(response.headers["Location"]).get_data(as_text=True)
+        self.assertNotIn("Your feedback was saved", html)
         save.assert_not_called()
 
     @patch("app.save_feedback_submission", return_value=True)
@@ -273,13 +278,23 @@ class FeedbackRouteTests(unittest.TestCase):
         sources = self.client.get("/sources").get_data(as_text=True)
         privacy = self.client.get("/privacy").get_data(as_text=True)
         self.assertIn("Get StayReady updates", home)
-        self.assertIn("Share feedback or an opinion", home)
+        self.assertIn("Contact &amp; feedback", home)
         self.assertIn("Give feedback", home)
         self.assertIn("Community organization inquiries", home)
         self.assertNotIn("Interested in using StayReady with your community", home)
         self.assertIn("Report a source issue", sources)
         self.assertIn("private Supabase database", privacy)
         self.assertIn("does not store your IP address", privacy)
+
+    def test_unconfigured_backend_does_not_prompt_for_contact_details(self):
+        self.submission_config.return_value = {"configured": False}
+        feedback = self.client.get("/feedback?status=success").get_data(as_text=True)
+        home = self.client.get("/?updates=success").get_data(as_text=True)
+        self.assertIn("Feedback and inquiries are temporarily unavailable", feedback)
+        self.assertNotIn('name="feedback-email"', feedback)
+        self.assertNotIn("Your feedback was saved", feedback)
+        self.assertIn("Update signups are temporarily unavailable", home)
+        self.assertNotIn('name="updates-email"', home)
 
 
 class SubmissionRepositoryTests(unittest.TestCase):

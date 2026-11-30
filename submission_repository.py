@@ -4,7 +4,7 @@ import json
 from functools import lru_cache
 from typing import Dict, Optional
 
-from supabase import create_client
+from supabase import ClientOptions, create_client
 
 from supabase_client import is_valid_project_url
 
@@ -19,9 +19,10 @@ def submission_key_type(value: str) -> str:
         try:
             payload = key.split(".")[1]
             payload += "=" * (-len(payload) % 4)
-            role = json.loads(base64.urlsafe_b64decode(payload).decode("utf-8")).get("role")
-        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            claims = json.loads(base64.urlsafe_b64decode(payload).decode("utf-8"))
+        except ValueError:
             return "invalid"
+        role = claims.get("role") if isinstance(claims, dict) else None
         if role == "service_role":
             return "service_role"
         if role == "anon":
@@ -53,7 +54,11 @@ def get_submission_client() -> Optional[object]:
         return None
 
     try:
-        return create_client(url, secret_key)
+        return create_client(
+            url,
+            secret_key,
+            options=ClientOptions(postgrest_client_timeout=5, auto_refresh_token=False, persist_session=False),
+        )
     except Exception:
         return None
 
