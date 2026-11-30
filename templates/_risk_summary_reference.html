@@ -159,13 +159,55 @@
         </section>
 
         <section class="sr-next-actions" aria-labelledby="next-actions-title">
-            <header><span class="sr-section-kicker">What to do first</span><h2 id="next-actions-title">Start with these high-impact actions</h2><p>Actions are deduplicated and ordered from returned hazard evidence, approved guidance, and any household factors supplied in this short-lived session.</p></header>
-            <ol>
-                {% for item in resident_plan.what_to_do_now[:5] %}
-                <li data-action-id="{{ item.action.action_id }}"><span>{{ loop.index }}</span><div><strong>{{ item.action.title }}</strong><p>{{ item.action.instruction }}</p><small>Shown for: {{ item.hazard }}</small></div></li>
-                {% endfor %}
-            </ol>
-            <a class="btn sr-button sr-button-secondary" href="{{ url_for('resources') }}">Build my preparedness plan</a>
+            <header><span class="sr-section-kicker">What to do first</span><h2 id="next-actions-title">Take one practical step now</h2><p>Start with one source-backed action. Completing one useful step is more valuable than trying to finish a long checklist at once.</p></header>
+            {% set first_action = resident_plan.what_to_do_now[0] if resident_plan.what_to_do_now else none %}
+            {% if first_action %}
+            <article class="sr-first-action"
+                     data-first-action-planner
+                     data-action-id="{{ first_action.action.action_id }}"
+                     data-storage-key="stayReadyActionProgress-v1"
+                     aria-labelledby="first-action-title">
+                <div class="sr-first-action-copy">
+                    <span class="sr-first-action-number" aria-hidden="true">1</span>
+                    <div>
+                        <span class="sr-scope-label">Do this first</span>
+                        <h3 id="first-action-title">{{ first_action.action.title }}</h3>
+                        <p>{{ first_action.action.instruction }}</p>
+                        <small>Recommended for: {{ first_action.hazard }}</small>
+                    </div>
+                </div>
+                <fieldset class="sr-action-progress" aria-describedby="first-action-storage-note first-action-progress-status">
+                    <legend>Update your progress</legend>
+                    <div class="sr-action-progress-options">
+                        <label><input type="radio" name="first-action-status" value="done"> <span>Done</span></label>
+                        <label><input type="radio" name="first-action-status" value="already_done"> <span>Already done</span></label>
+                        <label><input type="radio" name="first-action-status" value="not_now"> <span>Not now</span></label>
+                    </div>
+                </fieldset>
+                <div class="sr-action-progress-footer">
+                    <p id="first-action-progress-status" class="sr-action-progress-status" role="status" aria-live="polite">No progress saved for this action.</p>
+                    <button type="button" class="sr-action-reset" data-action-reset hidden>Clear saved progress</button>
+                </div>
+                <p id="first-action-storage-note" class="sr-action-storage-note"><i class="fas fa-lock" aria-hidden="true"></i> Progress is stored only in this browser using a generic action ID. Your address and hazard findings are not stored with it.</p>
+            </article>
+            {% endif %}
+
+            {% if resident_plan.what_to_do_now[1:5] %}
+            <div class="sr-follow-up-actions">
+                <h3>Then consider</h3>
+                <ol>
+                    {% for item in resident_plan.what_to_do_now[1:5] %}
+                    <li><span>{{ loop.index + 1 }}</span><div><strong>{{ item.action.title }}</strong><p>{{ item.action.instruction }}</p><small>Shown for: {{ item.hazard }}</small></div></li>
+                    {% endfor %}
+                </ol>
+            </div>
+            {% endif %}
+
+            <div class="sr-action-plan-tools">
+                <button type="button" class="btn sr-button sr-button-primary" data-print-action-plan><i class="fas fa-print" aria-hidden="true"></i> Print my action plan</button>
+                <a class="btn sr-button sr-button-secondary" href="{{ url_for('resources') }}">Browse official preparedness resources</a>
+            </div>
+            <p class="sr-print-privacy-note">Printing uses your browser’s print dialog; StayReady does not upload or email the plan.</p>
         </section>
 
         <section class="sr-map-bridge" aria-labelledby="map-bridge-title">

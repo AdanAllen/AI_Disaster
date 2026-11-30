@@ -1,6 +1,6 @@
 # Adopted Priority A Table Catalog
 
-Generated: 2026-07-27
+Generated: 2026-08-30
 
 Identified adopted Priority A tables: 9
 

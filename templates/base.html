@@ -6,10 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}StayReadyNow | Alameda County Disaster Preparedness{% endblock %}</title>
     <meta name="description" content="{% block meta_description %}Independent Alameda County disaster preparedness tools, hazard maps, and source-backed local guidance.{% endblock %}" />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="{% if prevent_indexing or not public_indexing_enabled %}noindex, nofollow, noarchive{% else %}index, follow{% endif %}" />
     <meta name="theme-color" content="#00C47A" />
     {% block canonical %}
+    {% if not prevent_indexing and public_indexing_enabled %}
     <link rel="canonical" href="https://stayreadynow.org{{ request.path }}" />
+    {% endif %}
     {% endblock %}
 
     <meta property="og:type" content="website" />
@@ -33,7 +35,7 @@
     <link rel="manifest" href="{{ url_for('static', filename='site.webmanifest') }}" />
     <link href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css', v='5.3.0') }}" rel="stylesheet" />
     <link href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css', v='6.4.0') }}" rel="stylesheet" />
-    <link href="{{ url_for('static', filename='css/stayready.css', v='2026.07.26') }}" rel="stylesheet" />
+    <link href="{{ url_for('static', filename='css/stayready.css', v='2026.08.29') }}" rel="stylesheet" />
 
     {% block analytics %}
     <!--
@@ -46,13 +48,14 @@
         (function(document, posthog) {
             const safeEventNames = new Set([
                 'address_search_started',
-                'address_search_completed',
+                'address_search_submitted',
+                'location_candidate_selected',
                 'risk_summary_loaded',
                 'risk_summary_failed',
                 'map_opened',
                 'map_layer_toggled',
                 'source_link_clicked',
-                'action_clicked',
+                'action_completed',
                 'data_unavailable_shown'
             ]);
             const safePropertyNames = new Set([
@@ -65,7 +68,8 @@
                 'page',
                 'device_type',
                 'result_type',
-                'error_type'
+                'error_type',
+                'action_id'
             ]);
             const unsafePropertyNames = new Set([
                 'address',
@@ -219,7 +223,6 @@
             document.addEventListener('DOMContentLoaded', function() {
                 const page = window.location.pathname.replace(/^\/|\/$/g, '') || 'home';
                 const addressForm = document.getElementById('emergency-form');
-                const addressInput = document.getElementById('address');
                 let addressSearchStarted = false;
 
                 if (page === 'map') {
@@ -235,23 +238,17 @@
                     );
                 }
 
-                if (addressInput) {
-                    addressInput.addEventListener('focus', function() {
-                        if (!addressSearchStarted) {
-                            addressSearchStarted = true;
-                            window.trackStayReadyEvent('address_search_started', {
-                                page: 'home',
-                                status: 'started'
-                            });
-                        }
-                    });
-                }
-
                 if (addressForm) {
-                    addressForm.addEventListener('submit', function() {
-                        window.trackStayReadyEvent('address_search_completed', {
-                            page: 'home',
-                            status: 'submitted'
+                    addressForm.querySelectorAll('#address, #zip_code').forEach(function(locationInput) {
+                        locationInput.addEventListener('input', function() {
+                            if (!addressSearchStarted && locationInput.value.trim()) {
+                                addressSearchStarted = true;
+                                window.trackStayReadyEvent('address_search_started', {
+                                    page: 'home',
+                                    status: 'started',
+                                    result_type: locationInput.id === 'zip_code' ? 'zip' : 'address'
+                                });
+                            }
                         });
                     });
                 }
@@ -275,10 +272,6 @@
                             source = 'external';
                         }
                         window.trackStayReadyEvent('source_link_clicked', { page: page, source: source });
-                    }
-
-                    if (event.target.closest('[data-action-id]')) {
-                        window.trackStayReadyEvent('action_clicked', { page: page });
                     }
                 });
 
@@ -796,13 +789,13 @@
         <div class="container">
             <a class="navbar-brand" href="{{ url_for('home') }}">
                 <span class="brand-mark">
-                    <img src="{{ url_for('static', filename='logo-mark.png') }}"
+                    <img src="{{ url_for('static', filename='logo-mark-96.png') }}"
                          width="44" height="44" alt="" />
                 </span>
                 <span class="brand-copy">
                     <span class="brand-name">Stay Ready Now</span>
                     <span class="brand-subtitle">Alameda County Preparedness</span>
-                    <span class="brand-beta">Public beta · English only</span>
+                    <span class="brand-beta">{{ release_label }} · English only</span>
                 </span>
             </a>
 
@@ -868,11 +861,11 @@
             <div class="footer-compact">
                 <div>
                     <span class="footer-brand">
-                        <img src="{{ url_for('static', filename='logo-mark.png') }}"
+                        <img src="{{ url_for('static', filename='logo-mark-96.png') }}"
                              width="32" height="32" alt="" />
                         Stay Ready Now
                     </span>
-                    <p>English-only public beta. StayReady is an independent educational tool using official public data. It is not an official emergency service and does not replace AC Alert, evacuation orders, 911, or instructions from public agencies.</p>
+                    <p>English-only {{ release_label | lower }}.{% if not release_public_beta_approved %} Safety, usability, accessibility, and operations review are still in progress.{% endif %} StayReady is an independent educational tool using official public data. It is not an official emergency service and does not replace AC Alert, evacuation orders, 911, or instructions from public agencies.</p>
                     <p class="footer-copyright">&copy; 2026 StayReadyNow. All rights reserved.</p>
                 </div>
                 <nav aria-label="Footer">

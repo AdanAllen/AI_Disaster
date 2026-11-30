@@ -184,6 +184,7 @@ def _resident_plan(city="Oakland"):
         "household_priorities": [],
         "what_to_do_now": [{
             "action": {
+                "action_id": "official-alerts",
                 "title": "Sign up for official alerts",
                 "instruction": "Use official alert channels for emergency instructions.",
                 "steps": [],
@@ -255,7 +256,8 @@ class RiskSummaryMappedFindingsTests(unittest.TestCase):
 
     def test_actions_are_consolidated_not_repeated_in_rows(self):
         html = _render()
-        self.assertEqual(html.count("Start with these high-impact actions"), 1)
+        self.assertEqual(html.count("Take one practical step now"), 1)
+        self.assertEqual(html.count("Sign up for official alerts"), 1)
         self.assertNotIn("What to do next", html)
         self.assertNotIn("During, after, and recovery", html)
 

@@ -29,7 +29,9 @@
                                 <span class="input-group-text"><i class="fas fa-location-dot" aria-hidden="true"></i></span>
                                 <input type="text" class="form-control" id="address" name="address"
                                        placeholder="Enter your Alameda County address" autocomplete="street-address"
-                                       aria-describedby="address-help address-suggestions"
+                                       role="combobox" aria-autocomplete="list"
+                                       aria-controls="address-suggestions" aria-expanded="false"
+                                       aria-describedby="address-help"
                                        value="{{ form_data.address if form_data else '' }}">
                                 <input type="hidden" id="location_candidate_id" name="location_candidate_id" value="">
                                 <button class="btn sr-home-locate" type="button" id="locate-me-btn" aria-label="Use my current location">
@@ -38,7 +40,9 @@
                                 <button type="submit" class="btn sr-primary-action">Check this address</button>
                             </div>
                             <p id="address-help" class="form-text">Choose the matching county address point before continuing. Units identify an address but do not move its hazard point.</p>
-                            <div id="address-suggestions" class="list-group mt-2" role="listbox" aria-label="Address matches" aria-live="polite" style="display: none;"></div>
+                            <div id="address-suggestion-status" class="form-text" role="status" aria-live="polite"></div>
+                            <div id="address-suggestions" class="list-group mt-2" role="listbox" aria-label="Address matches" style="display: none;"></div>
+                            <p class="form-text mt-2 mb-0">Want to explore without using a home address? <button type="button" id="use-example-address" class="sr-inline-button">Try Oakland City Hall’s public civic address</button>. You will still choose a verified county match.</p>
                             <a class="form-text d-inline-block mt-2" href="{{ url_for('map', placement=1) }}">Cannot find the address? Place a map pin</a>
                         </div>
 
@@ -93,13 +97,17 @@
                                 </div>
                             </fieldset>
                         </details>
-                        <div id="form-messages" class="mt-3" style="display: none;"></div>
+                        <div id="form-messages" class="mt-3" role="status" aria-live="polite" style="display: none;"></div>
                     </form>
                     <p class="sr-home-privacy"><i class="fas fa-lock" aria-hidden="true"></i> Your address and optional selections stay in short-lived server state. <a href="{{ url_for('privacy_basics') }}">Privacy basics</a></p>
                 </div>
 
                 <div class="sr-home-illustration" aria-hidden="true">
-                    <img src="{{ url_for('static', filename='stayready-civic-skyline.png') }}" alt="">
+                    <picture>
+                        <source media="(max-width: 767px)" type="image/jpeg" srcset="{{ url_for('static', filename='stayready-civic-skyline-720.jpg') }}">
+                        <img src="{{ url_for('static', filename='stayready-civic-skyline-1200.jpg') }}"
+                             width="1200" height="539" alt="" loading="eager" decoding="async" fetchpriority="high">
+                    </picture>
                 </div>
             </div>
         </div>

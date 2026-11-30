@@ -44,7 +44,7 @@ jobs:
           gunicorn --bind 127.0.0.1:8099 --workers 1 --threads 2 app:app &
           server_pid=$!
           for attempt in 1 2 3 4 5; do
-            if curl --fail --silent http://127.0.0.1:8099/api/health >/dev/null; then
+            if curl --fail --silent http://127.0.0.1:8099/api/ready >/dev/null; then
               kill "$server_pid"
               exit 0
             fi

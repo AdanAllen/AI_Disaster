@@ -12,7 +12,7 @@
                 <button type="button" onclick="document.querySelectorAll('.sr-map-layer-panel .layer-toggle:not(.active)').forEach((item) => item.click())">Show all</button>
                 <button type="button" id="map-pin-mode" aria-pressed="false"><i class="fas fa-location-crosshairs" aria-hidden="true"></i> Place a location point</button>
             </div>
-            <div class="sr-map-layer-groups">
+            <div class="sr-map-layer-groups" role="region" aria-label="Map layer groups">
                 <div>
                     <h3>Location</h3>
                     <button type="button" class="layer-toggle zip active" id="zip-toggle" aria-pressed="true" onclick="toggleLayer('zip')"><i class="fas fa-square-check layer-icon"></i><span>ZIP boundary</span></button>

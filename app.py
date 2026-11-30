@@ -1,4 +1,4 @@
-from flask import Flask, flash, render_template, request, redirect, url_for, session, jsonify
+from flask import Flask, flash, g, render_template, request, redirect, url_for, session, jsonify
 import csv
 import json
 import os
@@ -56,7 +56,12 @@ from submission_repository import (
     save_email_interest,
     save_feedback_submission,
 )
-from state_store import create_ephemeral_store, store_backend_name, store_is_ready
+from state_store import (
+    create_ephemeral_store,
+    shared_state_is_required,
+    store_backend_name,
+    store_is_ready,
+)
 from supabase_repository import supabase_health as get_supabase_health
 from security_utils import (
     ALLOWED_CGS_LAYER_KEYS,
@@ -74,16 +79,28 @@ from security_utils import (
 load_dotenv(".env")
 load_dotenv("secret.env")
 app = Flask(__name__)
-IS_PRODUCTION = (os.getenv("FLASK_ENV") or "").lower() == "production" or bool(os.getenv("RENDER"))
+DEPLOYMENT_ENV = (
+    os.getenv("DEPLOYMENT_ENV")
+    or os.getenv("FLASK_ENV")
+    or ("production" if os.getenv("RENDER") else "development")
+).strip().lower()
+IS_STAGING = DEPLOYMENT_ENV == "staging"
+IS_PRODUCTION = DEPLOYMENT_ENV == "production" or (
+    bool(os.getenv("RENDER")) and not IS_STAGING
+)
+IS_DEPLOYED = IS_PRODUCTION or IS_STAGING or bool(os.getenv("RENDER"))
+PUBLIC_INDEXING_ENABLED = not IS_STAGING
 configured_secret = (os.getenv("FLASK_SECRET_KEY") or "").strip()
-if IS_PRODUCTION and len(configured_secret) < 32:
-    raise RuntimeError("FLASK_SECRET_KEY must be configured with at least 32 characters in production.")
+if IS_DEPLOYED and len(configured_secret) < 32:
+    raise RuntimeError(
+        "FLASK_SECRET_KEY must be configured with at least 32 characters in production and staging."
+    )
 app.secret_key = configured_secret or secrets.token_hex(32)
 app.config.update(
     MAX_CONTENT_LENGTH=32 * 1024,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=IS_PRODUCTION,
+    SESSION_COOKIE_SECURE=IS_DEPLOYED,
     SESSION_COOKIE_NAME="stayready_session",
     WTF_CSRF_TIME_LIMIT=3600,
     WTF_CSRF_CHECK_DEFAULT=False,
@@ -112,6 +129,9 @@ FEEDBACK_ADMIN_TAGS = {
     "other_question": "advisor_lead",
 }
 UPDATE_CONSENT_VERSION = "2026-06-11"
+MAX_WILDFIRE_MAP_RESPONSE_BYTES = 4_000_000
+MAX_WILDFIRE_SLICE_BYTES = 1_000_000
+MAX_FAULT_MAP_RESPONSE_BYTES = 2_500_000
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -132,7 +152,23 @@ def apply_security_headers(response):
         "https://*.arcgis.com https://*.fire.ca.gov https://*.conservation.ca.gov "
         "https://earthquake.usgs.gov; report-uri /api/csp-report"
     )
-    if IS_PRODUCTION:
+    personalized_response = (
+        request.endpoint == "risk_summary"
+        or bool(getattr(g, "contains_resident_location", False))
+    )
+    if request.endpoint == "static" and response.status_code in {200, 304}:
+        if request.args.get("v"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "public, max-age=3600"
+    if personalized_response:
+        response.headers["Cache-Control"] = "private, no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    elif not PUBLIC_INDEXING_ENABLED:
+        response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    if IS_DEPLOYED:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
@@ -828,10 +864,37 @@ def get_data_sources_context():
     }
 
 
+def build_release_presentation(approvals):
+    """Derive public release copy from the approval artifact, failing closed."""
+    try:
+        status = str(
+            approvals["release_scopes"]["english_public_beta"]["status"]
+        ).strip().lower()
+    except (KeyError, TypeError):
+        status = ""
+    public_beta_approved = status == "approved"
+    return {
+        "release_label": "Public beta" if public_beta_approved else "Limited preview",
+        "release_public_beta_approved": public_beta_approved,
+    }
+
+
+def get_release_presentation():
+    try:
+        approval_path = Path(BASE_DIR) / "data" / "release_approvals.json"
+        approvals = json.loads(approval_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        logger.exception("Release approval artifact could not be read; using preview label.")
+        approvals = {}
+    return build_release_presentation(approvals)
+
+
 @app.context_processor
 def inject_data_sources_context():
     context = get_data_sources_context()
     context["has_resident_result"] = bool(get_resident_state().get("zip_code"))
+    context["public_indexing_enabled"] = PUBLIC_INDEXING_ENABLED
+    context.update(get_release_presentation())
     return context
 
 def is_valid_coordinate(lat, lon):
@@ -1492,6 +1555,49 @@ def usable_geojson_layer(data):
     return False
 
 
+def map_dataset_publication_gate(dataset_id, source, *, filtered):
+    """Return the registry decision and a safe empty payload when publication is blocked."""
+    try:
+        decision = GeospatialEvidenceService(
+            project_root=BASE_DIR
+        ).publication_decision(dataset_id)
+    except DatasetRegistryError:
+        return None, {
+            "type": "FeatureCollection",
+            "features": [],
+            "source": source,
+            "feature_count": 0,
+            "filtered": filtered,
+            "data_status": "data_unavailable",
+            "map_data_status": "data_unavailable",
+            "address_match_status": "not_checked",
+            "publication_status": "registry_unavailable",
+            "message": "The registered map source is unavailable — not displayed.",
+        }
+    if decision["publishable"]:
+        return decision, None
+    return decision, {
+        "type": "FeatureCollection",
+        "features": [],
+        "source": source,
+        "source_url": decision["source_url"],
+        "dataset_id": decision["dataset_id"],
+        "dataset_version": decision["dataset_version"],
+        "dataset_review_status": decision["dataset_review_status"],
+        "feature_count": 0,
+        "filtered": filtered,
+        "data_status": "not_checked",
+        "map_data_status": "not_checked",
+        "address_match_status": "not_checked",
+        "publication_status": decision["publication_status"],
+        "limitations": [
+            decision["message"],
+            "Withheld map data does not establish low hazard or safety.",
+        ],
+        "message": decision["message"],
+    }
+
+
 def geojson_feature_bounds(feature):
     try:
         return shape(feature.get("geometry", {})).bounds
@@ -1881,6 +1987,7 @@ def risk_summary():
             "risk_summary.html",
             empty_state=True,
             warning_message=None,
+            prevent_indexing=True,
         )
     warning_message = None
     location_context = get_session_location_context()
@@ -1997,6 +2104,7 @@ def risk_summary():
         checklist_total_count=len(all_checklist_items),
         warning_message=warning_message,
         oakland_hazard_ready=is_oakland_hazard_context(zip_code, resident_state.get("address")),
+        prevent_indexing=True,
     )
 
 # --- Unified Hazard Map ---
@@ -2004,6 +2112,12 @@ def risk_summary():
 def map():
     """Unified hazard map showing all risks with toggleable layers"""
     resident_state = get_resident_state()
+    g.contains_resident_location = bool(
+        resident_state.get("zip_code")
+        or resident_state.get("address")
+        or resident_state.get("lat") is not None
+        or resident_state.get("lon") is not None
+    )
     zip_code = resident_state.get("zip_code", "94601")
     address = resident_state.get("address")
     location_context = get_session_location_context()
@@ -2089,6 +2203,7 @@ def map():
         requested_hazard=requested_hazard,
         summary_map_layers=summary_map_layers,
         oakland_hazard_ready=is_oakland_hazard_context(zip_code, address),
+        prevent_indexing=g.contains_resident_location,
     )
 # ---  Page ---
 @app.route("/about")
@@ -2122,6 +2237,11 @@ def sitemap():
 
 @app.route("/robots.txt")
 def robots():
+    if not PUBLIC_INDEXING_ENABLED:
+        return app.response_class(
+            "User-agent: *\nDisallow: /\n",
+            mimetype="text/plain",
+        )
     return send_from_directory(BASE_DIR, "robots.txt")
 
 
@@ -2170,7 +2290,7 @@ def api_ready():
         "ephemeral_state": store_is_ready(RESIDENT_STATE_CACHE),
         "shared_state": (
             store_backend_name(RESIDENT_STATE_CACHE) == "redis"
-            if IS_PRODUCTION
+            if shared_state_is_required()
             else True
         ),
         "source_registry": False,
@@ -2367,44 +2487,124 @@ def api_live_earthquakes():
 
 # Wildfire zones API
 @app.route("/api/wildfire-zones")
+@rate_limit(20, 60)
 def api_wildfire_zones():
-    """API endpoint for wildfire hazard zones"""
-    data = load_geojson_file("FireHaz.geojson")
-    if usable_geojson_layer(data):
-        resident_state = get_resident_state()
-        zip_code = request.args.get("zip") or resident_state.get("zip_code")
-        lat = request.args.get("lat") or resident_state.get("lat")
-        lon = request.args.get("lon") or resident_state.get("lon")
-        if zip_code and not valid_zip(zip_code):
-            return jsonify({"error": "Invalid ZIP code."}), 400
-        coordinates = valid_coordinate_pair(lat, lon, COVERAGE_BOUNDS) if lat is not None or lon is not None else None
-        if (lat is not None or lon is not None) and coordinates is None:
-            return jsonify({"error": "Invalid map coordinates."}), 400
-        filter_bounds = build_filter_bounds(
-            zip_code=zip_code,
-            lat=coordinates[0] if coordinates else None,
-            lon=coordinates[1] if coordinates else None,
-            prefer_point=resident_state.get("location_mode") == "address",
-        )
-        filtered = filter_geojson_by_bounds(data, filter_bounds, simplify=True)
-        filtered.update({
-            "source": "CAL FIRE effective SRA zones and 2025 LRA recommendations",
-            "feature_count": len(filtered.get("features", [])),
-            "filtered": bool(filter_bounds),
-            "data_status": "checked",
-            "message": (
-                "Showing nearby CAL FIRE polygons. SRA polygons are effective state "
-                "zones; LRA polygons are 2025 recommendations and are not presented "
-                "as locally adopted zones."
-            ),
-        })
-        return jsonify(filtered)
-    return jsonify({
+    """Serve a preprocessed wildfire ZIP slice without parsing the raw layer."""
+    resident_state = get_resident_state()
+    zip_code = request.args.get("zip") or resident_state.get("zip_code")
+    lat = request.args.get("lat") or resident_state.get("lat")
+    lon = request.args.get("lon") or resident_state.get("lon")
+    if zip_code and not valid_zip(zip_code):
+        return jsonify({"error": "Invalid ZIP code."}), 400
+    coordinates = (
+        valid_coordinate_pair(lat, lon, COVERAGE_BOUNDS)
+        if lat is not None or lon is not None
+        else None
+    )
+    if (lat is not None or lon is not None) and coordinates is None:
+        return jsonify({"error": "Invalid map coordinates."}), 400
+    source = "CAL FIRE effective SRA zones and 2025 LRA recommendations"
+    decision, blocked = map_dataset_publication_gate(
+        "calfire_fhsz_local",
+        source,
+        filtered=bool(zip_code or coordinates),
+    )
+    if blocked is not None:
+        return jsonify(blocked)
+
+    if not zip_code and coordinates:
+        zip_code = get_zip_from_coordinates(*coordinates)
+    if not zip_code or not valid_zip(zip_code):
+        return jsonify({"error": "A valid Alameda County ZIP or location is required."}), 400
+
+    processed_path = (
+        Path(BASE_DIR) / "static" / "processed" / "wildfire_by_zip"
+        / f"{zip_code}.geojson"
+    )
+    logger.info(
+        "Wildfire overlay request zip=%s rss_before_mb=%.1f file=%s",
+        zip_code,
+        current_process_rss_mb(),
+        processed_path,
+    )
+    unavailable = {
         "type": "FeatureCollection",
         "features": [],
+        "source": source,
+        "source_url": decision["source_url"],
+        "dataset_id": decision["dataset_id"],
+        "dataset_version": decision["dataset_version"],
+        "dataset_review_status": decision["dataset_review_status"],
+        "feature_count": 0,
+        "filtered": True,
         "data_status": "data_unavailable",
-        "message": "Official layer unavailable — not checked."
-    })
+        "map_data_status": "data_unavailable",
+        "address_match_status": "not_checked",
+        "publication_status": decision["publication_status"],
+        "message": (
+            "The CAL FIRE visual overlay is temporarily unavailable. "
+            "This does not establish low hazard or safety."
+        ),
+    }
+    try:
+        if not processed_path.is_file():
+            return jsonify(unavailable)
+        if processed_path.stat().st_size > MAX_WILDFIRE_SLICE_BYTES:
+            logger.warning("Wildfire ZIP slice exceeds safe file limit: %s", processed_path)
+            return jsonify(unavailable)
+        with processed_path.open("r", encoding="utf-8") as source_file:
+            data = json.load(source_file)
+        if not usable_geojson_layer(data):
+            return jsonify(unavailable)
+
+        filter_bounds = None
+        if coordinates:
+            filter_bounds = build_filter_bounds(
+                lat=coordinates[0],
+                lon=coordinates[1],
+                prefer_point=True,
+            )
+        filtered = filter_geojson_by_bounds(
+            data,
+            filter_bounds,
+            simplify=False,
+        )
+        filtered.update({
+            "source": source,
+            "source_url": decision["source_url"],
+            "dataset_id": decision["dataset_id"],
+            "dataset_version": decision["dataset_version"],
+            "dataset_review_status": decision["dataset_review_status"],
+            "publication_status": decision["publication_status"],
+            "feature_count": len(filtered.get("features", [])),
+            "filtered": True,
+            "data_status": "checked",
+            "map_data_status": "checked",
+            "address_match_status": "not_checked",
+            "message": (
+                f"Showing simplified CAL FIRE display polygons for ZIP {zip_code}. "
+                "SRA zones and 2025 LRA recommendations remain distinct; this "
+                "display is not address evidence or a safety determination."
+            ),
+        })
+        encoded = json.dumps(filtered, separators=(",", ":")).encode("utf-8")
+        if len(encoded) > MAX_WILDFIRE_MAP_RESPONSE_BYTES:
+            logger.warning(
+                "Wildfire response exceeds safe limit zip=%s bytes=%s",
+                zip_code,
+                len(encoded),
+            )
+            return jsonify(unavailable)
+        return app.response_class(encoded, mimetype="application/json")
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        logger.exception("Unable to serve processed wildfire slice for ZIP %s", zip_code)
+        return jsonify(unavailable)
+    finally:
+        logger.info(
+            "Wildfire overlay request zip=%s rss_after_mb=%.1f",
+            zip_code,
+            current_process_rss_mb(),
+        )
 
 # Flood zones API
 @app.route("/api/flood-zones")
@@ -2487,17 +2687,66 @@ def api_flood_zones():
 
 # Fault lines API
 @app.route("/api/fault-lines")
+@rate_limit(20, 60)
 def api_fault_lines():
     """API endpoint for earthquake fault lines"""
+    source = "USGS and contributing California Geological Survey fault records"
+    decision, blocked = map_dataset_publication_gate(
+        "usgs_cgs_faults_local",
+        source,
+        filtered=False,
+    )
+    if blocked is not None:
+        return jsonify(blocked)
     data = load_geojson_file("Fault_lines.Geojson")
-    if usable_geojson_layer(data):
-        return jsonify(data)
-    return jsonify({
-        "type": "FeatureCollection",
-        "features": [],
-        "data_status": "data_unavailable",
-        "message": "Official layer unavailable — not checked."
-    })
+    if not usable_geojson_layer(data):
+        return jsonify({
+            "type": "FeatureCollection",
+            "features": [],
+            "source": source,
+            "feature_count": 0,
+            "filtered": False,
+            "data_status": "data_unavailable",
+            "map_data_status": "data_unavailable",
+            "address_match_status": "not_checked",
+            "publication_status": decision["publication_status"],
+            "message": "Official layer unavailable — not checked.",
+        })
+    payload = {
+        **data,
+        "source": source,
+        "source_url": decision["source_url"],
+        "dataset_id": decision["dataset_id"],
+        "dataset_version": decision["dataset_version"],
+        "dataset_review_status": decision["dataset_review_status"],
+        "publication_status": decision["publication_status"],
+        "feature_count": len(data.get("features", [])),
+        "filtered": False,
+        "data_status": "checked",
+        "message": (
+            "Showing loaded mapped fault traces as proximity context, not as "
+            "fault-zone membership or a property safety determination."
+        ),
+    }
+    encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    if len(encoded) > MAX_FAULT_MAP_RESPONSE_BYTES:
+        logger.warning("Fault response exceeds safe limit bytes=%s", len(encoded))
+        return jsonify({
+            "type": "FeatureCollection",
+            "features": [],
+            "source": source,
+            "feature_count": 0,
+            "filtered": False,
+            "data_status": "data_unavailable",
+            "map_data_status": "data_unavailable",
+            "address_match_status": "not_checked",
+            "publication_status": decision["publication_status"],
+            "message": (
+                "The fault-line display exceeded the safe response limit and was "
+                "not shown. This does not establish low hazard or safety."
+            ),
+        })
+    return app.response_class(encoded, mimetype="application/json")
 
 
 @app.route("/api/cgs-map-layer/<layer_key>")

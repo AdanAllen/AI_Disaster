@@ -5,6 +5,7 @@ import app as stayready
 from county_location_service import (
     LocationCandidate,
     UnsupportedLocationInput,
+    _normalize_lookup,
     resolve_jurisdiction,
     suggest_locations,
 )
@@ -43,6 +44,16 @@ def county_resolution():
 
 
 class CountyLocationContractTests(unittest.TestCase):
+    def test_common_street_suffixes_match_county_index_abbreviations(self):
+        self.assertEqual(
+            _normalize_lookup("1 Frank H Ogawa Plaza, Oakland, CA 94612"),
+            "1 FRANK H OGAWA PLZ OAKLAND CA 94612",
+        )
+        self.assertEqual(
+            _normalize_lookup("2263 Santa Clara Avenue, Alameda, CA 94501"),
+            "2263 SANTA CLARA AVE ALAMEDA CA 94501",
+        )
+
     def test_candidate_public_payload_never_contains_coordinates(self):
         payload = county_candidate().public_payload()
         self.assertNotIn("latitude", payload)

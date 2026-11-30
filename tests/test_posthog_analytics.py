@@ -42,16 +42,20 @@ class PostHogAnalyticsTests(unittest.TestCase):
         source = BASE_TEMPLATE.read_text(encoding="utf-8")
         for event_name in (
             "address_search_started",
-            "address_search_completed",
+            "address_search_submitted",
+            "location_candidate_selected",
             "risk_summary_loaded",
             "risk_summary_failed",
             "map_opened",
             "map_layer_toggled",
             "source_link_clicked",
-            "action_clicked",
+            "action_completed",
             "data_unavailable_shown",
         ):
             self.assertIn(f"'{event_name}'", source)
+
+        self.assertNotIn("'address_search_completed'", source)
+        self.assertNotIn("'action_clicked'", source)
 
         for safe_key in (
             "city",
@@ -64,6 +68,7 @@ class PostHogAnalyticsTests(unittest.TestCase):
             "device_type",
             "result_type",
             "error_type",
+            "action_id",
         ):
             self.assertIn(f"'{safe_key}'", source)
 

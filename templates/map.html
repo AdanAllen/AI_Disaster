@@ -991,7 +991,7 @@
         fetch(`/api/wildfire-zones?${params.toString()}`)
             .then(response => response.json())
             .then(data => {
-                if (data.error || ['unavailable', 'data_unavailable'].includes(data.data_status)) {
+                if (data.error || ['unavailable', 'data_unavailable', 'not_checked'].includes(data.data_status)) {
                     finishLayerLoad('wildfire', 'unavailable', data.message || 'Wildfire Zones are temporarily unavailable. Other map layers are still available.');
                     return;
                 }
@@ -1041,7 +1041,7 @@
         fetch(`/api/flood-zones?${params.toString()}`)
             .then(response => response.json())
             .then(data => {
-                if (data.error || ['unavailable', 'data_unavailable'].includes(data.data_status)) {
+                if (data.error || ['unavailable', 'data_unavailable', 'not_checked'].includes(data.data_status)) {
                     finishLayerLoad('flood', 'unavailable', data.message || 'FEMA flood visual overlay is temporarily unavailable. The map is still usable.');
                     showFloodOverlayWarning(data.message);
                     return;
@@ -1104,7 +1104,7 @@
         fetch('/api/fault-lines')
             .then(response => response.json())
             .then(data => {
-                if (data.error || ['unavailable', 'data_unavailable'].includes(data.data_status)) {
+                if (data.error || ['unavailable', 'data_unavailable', 'not_checked'].includes(data.data_status)) {
                     finishLayerLoad('earthquake', 'unavailable', data.message || 'Fault Lines are temporarily unavailable. Other map layers are still available.');
                     return;
                 }

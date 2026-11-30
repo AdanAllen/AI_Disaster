@@ -14,7 +14,7 @@ from shapely.ops import nearest_points
 from action_library_service import select_actions
 from dam_inundation import check_dam_inundation
 from geospatial.registry import DatasetRegistryError
-from geospatial.service import GeospatialEvidenceService
+from geospatial.service import GeospatialEvidenceService, verified_datasets_required
 from geospatial.streaming_geojson import scan_polygon_features_at_point
 from pydantic_models import HazardResult, PreparednessAction, RecoveryQuestion, ResidentGuidanceItem, SpecializedGuidance
 from source_registry import get_city_chunks, get_local_plan_for_city, get_resident_guidance, get_source, get_sources_for_hazard
@@ -283,6 +283,47 @@ def _unavailable_result() -> Dict:
     }
 
 
+def _publication_gate_result(
+    dataset_id: str,
+    lat: float,
+    lon: float,
+) -> Optional[Dict]:
+    """Return a fail-closed address result when a dataset may not be published."""
+    service = GeospatialEvidenceService(project_root=BASE_DIR)
+    try:
+        decision = service.publication_decision(dataset_id)
+    except DatasetRegistryError:
+        result = _unavailable_result()
+        result.update({
+            "dataset_id": dataset_id,
+            "publication_status": "registry_unavailable",
+        })
+        return result
+    if decision["publishable"]:
+        return None
+    try:
+        evidence = service.check_point(dataset_id, float(lat), float(lon))
+    except (DatasetRegistryError, TypeError, ValueError):
+        result = _unavailable_result()
+        result.update({
+            "dataset_id": dataset_id,
+            "publication_status": "registry_unavailable",
+        })
+        return result
+
+    evidence_payload = evidence.model_dump(mode="json")
+    result = _not_checked_result(decision["message"])
+    result.update({
+        "dataset_id": dataset_id,
+        "dataset_version": decision["dataset_version"],
+        "dataset_review_status": decision["dataset_review_status"],
+        "publication_status": decision["publication_status"],
+        "limitations": list(evidence.limitations),
+        "geospatial_evidence": evidence_payload,
+    })
+    return result
+
+
 def _flood_evidence_payload(*, checked_at: str = "", matched_features: Optional[List[Dict]] = None) -> Dict:
     return {
         "dataset_id": "fema_nfhl_local",
@@ -444,6 +485,13 @@ def check_flood_layer(lat: Optional[float], lon: Optional[float], zip_code: Opti
 def check_wildfire_layer(lat: Optional[float], lon: Optional[float]) -> Dict:
     if lat is None or lon is None:
         return _not_checked_result()
+    publication_result = _publication_gate_result(
+        "calfire_fhsz_local",
+        lat,
+        lon,
+    )
+    if publication_result is not None:
+        return publication_result
 
     def matches(filename):
         scan = scan_polygon_features_at_point(
@@ -607,6 +655,13 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 def check_fault_layer(lat: Optional[float], lon: Optional[float], threshold_km: float = 2.0) -> Dict:
     if lat is None or lon is None:
         return _not_checked_result()
+    publication_result = _publication_gate_result(
+        "usgs_cgs_faults_local",
+        lat,
+        lon,
+    )
+    if publication_result is not None:
+        return publication_result
 
     point = Point(float(lon), float(lat))
     loaded = load_geojson("Fault_lines.Geojson")
@@ -862,6 +917,7 @@ def _collect_location_checks(lat: float, lon: float, zip_code: Optional[str] = N
         id(check_fault_layer),
         id(check_cgs_layers),
         id(check_dam_inundation),
+        verified_datasets_required(),
     )
     now = time.monotonic()
     with _LOCATION_CHECK_CACHE_LOCK:
@@ -1095,11 +1151,22 @@ def _build_normalized_evidence(result: HazardResult) -> List[Dict]:
             item.get("dataset_id") == "usgs_cgs_faults_local"
             for item in result.additional_geospatial_evidence
         )
+        has_fault_record = has_fault_record or bool(
+            result.geospatial_evidence
+            and result.geospatial_evidence.get("dataset_id")
+            == "usgs_cgs_faults_local"
+        )
         if not has_fault_record:
             records.append(_normalized_evidence_record(
                 dataset_id="usgs_cgs_faults_local",
                 label="Loaded mapped fault traces",
-                status="proximity_context" if result.match_type == "near_fault" else "checked",
+                status=(
+                    "proximity_context"
+                    if result.match_type == "near_fault"
+                    else result.data_status
+                    if result.data_status in {"not_checked", "data_unavailable"}
+                    else "checked"
+                ),
                 matched=None,
                 claim_type="proximity",
                 source_agency="United States Geological Survey and contributing California Geological Survey records",
@@ -1754,20 +1821,47 @@ def build_hazard_results(hazards: List[Dict], location_result, zip_snapshot: Dic
             if check and location_result.formatted_address:
                 result.data_status = check.get("data_status", "not_checked")
                 unavailable = result.data_status == "data_unavailable"
-                if unavailable:
+                withheld = (
+                    check.get("publication_status")
+                    == "withheld_pending_verification"
+                )
+                not_evaluated = result.data_status in {
+                    "not_checked",
+                    "data_unavailable",
+                }
+                if not_evaluated:
                     result.exposure_level = "unknown"
                     result.is_in_hazard_zone = None
                     result.match_type = "none"
                     result.confidence = "needs_review"
+                evidence = check.get("geospatial_evidence") or {}
+                if evidence:
+                    result.geospatial_evidence = evidence
+                    result.claim_type = evidence.get("claim_type", "")
+                    result.checked_at = evidence.get("checked_at", "")
+                    result.effective_date = evidence.get("effective_date") or ""
+                    result.public_claim_status = evidence.get(
+                        "public_claim_status",
+                        "not_evaluated",
+                    )
+                    result.source_agency = evidence.get("source_agency", "")
+                    result.source_url = evidence.get("source_url") or result.source_url
+                limitation = (
+                    check.get("message")
+                    if withheld
+                    else "Official layer unavailable — not checked."
+                    if unavailable
+                    else "Address-level GIS membership has not been checked for this hazard yet."
+                )
                 result.limitations.insert(
                     0,
-                    "Official layer unavailable — not checked."
-                    if unavailable else
-                    "Address-level GIS membership has not been checked for this hazard yet.",
+                    limitation,
                 )
                 result.why_shown = (
                     f"{result.label} is shown from jurisdiction-level source context. "
                     + (
+                        "The registered address-level dataset is withheld pending required named human verification, so no address claim was published."
+                        if withheld else
                         "The official GIS layer was unavailable, so no address-level check was completed."
                         if unavailable else
                         "The app has not completed an address-level GIS check for this hazard yet."

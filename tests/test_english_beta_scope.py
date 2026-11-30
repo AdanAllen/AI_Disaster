@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from app import app
+from app import app, build_release_presentation
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,15 +32,41 @@ def test_initial_public_beta_exposes_only_english():
     )
 
 
-def test_site_is_visibly_labeled_english_only_public_beta():
+def test_site_is_visibly_labeled_english_only_limited_preview():
     app.config.update(TESTING=True)
     html = app.test_client().get("/").get_data(as_text=True)
 
-    assert "Public beta · English only" in html
-    assert "English-only public beta" in html
+    assert "Limited preview · English only" in html
+    assert "English-only limited preview" in html
+    assert "review are still in progress" in html
+    assert "Public beta" not in html
     assert "Español" not in html
     assert "bilingual" not in html.lower()
     assert 'lang="en"' in html
+
+
+def test_release_label_fails_closed_until_public_beta_is_approved():
+    pending = build_release_presentation({
+        "release_scopes": {"english_public_beta": {"status": "pending"}}
+    })
+    malformed = build_release_presentation({})
+    approved = build_release_presentation({
+        "release_scopes": {"english_public_beta": {"status": "approved"}}
+    })
+
+    assert pending == {
+        "release_label": "Limited preview",
+        "release_public_beta_approved": False,
+    }
+    assert malformed == pending
+    assert approved == {
+        "release_label": "Public beta",
+        "release_public_beta_approved": True,
+    }
+
+    template = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
+    assert "{{ release_label }} · English only" in template
+    assert '<span class="brand-beta">Limited preview' not in template
 
 
 def test_release_approvals_separate_beta_and_future_language_milestones():

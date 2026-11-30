@@ -14,6 +14,19 @@ from geospatial.models import (
 from geospatial.registry import DatasetRegistry, DatasetRegistryError, get_default_registry
 
 
+VERIFIED_DATASETS_ENV = "STAYREADY_REQUIRE_VERIFIED_DATASETS"
+WITHHELD_PUBLICATION_STATUS = "withheld_pending_verification"
+WITHHELD_MESSAGE = (
+    "This dataset is withheld until a named human reviewer approves this exact "
+    "edition and its official-viewer comparison."
+)
+
+
+def verified_datasets_required() -> bool:
+    """Return whether public evidence is limited to human-verified editions."""
+    return (os.getenv(VERIFIED_DATASETS_ENV) or "").strip() == "1"
+
+
 class GeospatialEvidenceService:
     def __init__(
         self,
@@ -26,20 +39,51 @@ class GeospatialEvidenceService:
         self.local_adapter = LocalGeoJSONAdapter(self.project_root)
         self.arcgis_adapter = ArcGISFeatureServiceAdapter()
 
+    def publication_decision(self, dataset_id: str) -> dict:
+        """Return the single publication-policy decision for a registered dataset.
+
+        Adapters answer technical data questions. This decision answers the
+        separate governance question of whether their output may be published.
+        Direct-file map and proximity implementations must call this method
+        before reading a registered dataset.
+        """
+        dataset = self.registry.get(dataset_id)
+        if dataset is None:
+            raise DatasetRegistryError(f"Dataset is not registered: {dataset_id}")
+        verified_only = verified_datasets_required()
+        publishable = not verified_only or dataset.status == "verified"
+        if not publishable:
+            publication_status = WITHHELD_PUBLICATION_STATUS
+            message = WITHHELD_MESSAGE
+        elif dataset.status == "verified":
+            publication_status = "verified"
+            message = "This exact dataset edition has named human verification."
+        else:
+            publication_status = "provisional_preview"
+            message = (
+                "This dataset is provisional and is available only because the "
+                "verified-only publication policy is disabled."
+            )
+        return {
+            "dataset_id": dataset.dataset_id,
+            "dataset_version": dataset.dataset_version,
+            "dataset_review_status": dataset.status,
+            "publication_status": publication_status,
+            "publishable": publishable,
+            "verified_only_required": verified_only,
+            "source_agency": dataset.agency,
+            "source_url": dataset.authoritative_landing_url,
+            "message": message,
+        }
+
     def check_point(self, dataset_id: str, lat: float, lon: float) -> GeospatialEvidence:
         dataset = self.registry.get(dataset_id)
         if dataset is None:
             raise DatasetRegistryError(f"Dataset is not registered: {dataset_id}")
         point = GeoPoint(lat=lat, lon=lon)
-        if (
-            (os.getenv("STAYREADY_REQUIRE_VERIFIED_DATASETS") or "").strip() == "1"
-            and dataset.status != "verified"
-        ):
-            return self._not_checked(
-                dataset,
-                "This dataset is visibly withheld until a named human reviewer approves "
-                "this exact edition and its official-viewer comparison.",
-            )
+        decision = self.publication_decision(dataset_id)
+        if not decision["publishable"]:
+            return self._not_checked(dataset, decision["message"])
         if dataset.coverage_bbox and not self._inside_coverage(point, dataset.coverage_bbox):
             return self._not_covered(dataset)
         if dataset.source_type == "local_snapshot":
@@ -61,13 +105,9 @@ class GeospatialEvidenceService:
             raise DatasetRegistryError(f"Dataset is not registered: {dataset_id}")
         if dataset.source_type != "remote_service":
             raise DatasetRegistryError("Map GeoJSON is only supported for remote services.")
-        if (
-            (os.getenv("STAYREADY_REQUIRE_VERIFIED_DATASETS") or "").strip() == "1"
-            and dataset.status != "verified"
-        ):
-            raise DatasetRegistryError(
-                "This map layer is withheld pending named human verification."
-            )
+        decision = self.publication_decision(dataset_id)
+        if not decision["publishable"]:
+            raise DatasetRegistryError(decision["message"])
         point = GeoPoint(lat=lat, lon=lon)
         if dataset.coverage_bbox and not self._inside_coverage(point, dataset.coverage_bbox):
             raise DatasetRegistryError("The point is outside the registered dataset coverage.")

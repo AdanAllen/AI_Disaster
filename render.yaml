@@ -4,9 +4,9 @@ services:
     runtime: python
     plan: starter
     region: oregon
-    buildCommand: pip install -r requirements.txt && python scripts/preprocess_fema_flood.py
+    buildCommand: pip install -r requirements.txt && python scripts/preprocess_fema_flood.py && python scripts/preprocess_calfire_wildfire.py && python scripts/validate_release.py
     startCommand: gunicorn --workers 2 --threads 4 --timeout 30 --graceful-timeout 30 app:app
-    healthCheckPath: /api/health
+    healthCheckPath: /api/ready
     maxShutdownDelaySeconds: 45
     envVars:
       - key: FLASK_ENV

@@ -44,6 +44,25 @@ UNIT_RE = re.compile(
     r"\s+(?:APT|APARTMENT|UNIT|STE|SUITE|#)\s*[A-Z0-9-]+\s*(?=,|$)",
     re.I,
 )
+STREET_SUFFIX_ABBREVIATIONS = {
+    "ALLEY": "ALY",
+    "AVENUE": "AVE",
+    "BOULEVARD": "BLVD",
+    "CIRCLE": "CIR",
+    "COURT": "CT",
+    "DRIVE": "DR",
+    "EXPRESSWAY": "EXPY",
+    "HIGHWAY": "HWY",
+    "LANE": "LN",
+    "PARKWAY": "PKWY",
+    "PLACE": "PL",
+    "PLAZA": "PLZ",
+    "ROAD": "RD",
+    "SQUARE": "SQ",
+    "STREET": "ST",
+    "TERRACE": "TER",
+    "TRAIL": "TRL",
+}
 
 
 class LocationServiceError(RuntimeError):
@@ -131,7 +150,10 @@ def _normalize_lookup(value: str) -> str:
     value = UNIT_RE.sub("", str(value or "").strip())
     value = re.sub(r"[^A-Za-z0-9 ]+", " ", value)
     value = re.sub(r"\s+", " ", value).strip().upper()
-    return value
+    return " ".join(
+        STREET_SUFFIX_ABBREVIATIONS.get(token, token)
+        for token in value.split()
+    )
 
 
 def _display_address(attributes: dict[str, Any]) -> str:

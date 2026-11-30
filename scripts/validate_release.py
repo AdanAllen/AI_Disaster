@@ -265,7 +265,21 @@ def validate(public_beta=False):
     ) is not False:
         errors.append("release policy must keep automated checks separate from external approval")
 
-    if public_beta:
+    release_scope_status = str(
+        release_approvals.get("release_scopes", {})
+        .get("english_public_beta", {})
+        .get("status", "")
+    ).strip().lower()
+    if release_scope_status not in {"pending", "approved"}:
+        errors.append("English public-beta release scope has an invalid status")
+
+    # Once the approval artifact says the public beta is approved, every normal
+    # CI/build validation must enforce the external gates too. This prevents a
+    # status-only edit from changing the public label while the stricter command
+    # remains optional.
+    enforce_public_beta = public_beta or release_scope_status == "approved"
+
+    if enforce_public_beta:
         english = catalog["locales"]["en"]
         english_approval = release_approvals.get("english_critical_journey", {})
         if (

@@ -5,3 +5,7 @@
 {% block content %}
 {% include "_risk_summary_reference.html" %}
 {% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/risk-summary-actions.js', v='2026.08.29') }}" defer></script>
+{% endblock %}

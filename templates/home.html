@@ -6,7 +6,9 @@
 {% block meta_description %}Check Alameda County flood zones, wildfire zones, earthquake faults, liquefaction, tsunami layers, and practical disaster preparedness guidance.{% endblock %}
 
 {% block canonical %}
+{% if public_indexing_enabled %}
 <link rel="canonical" href="https://stayreadynow.org/" />
+{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -41,10 +43,16 @@
         const candidateInput = document.getElementById('location_candidate_id');
         const form = document.getElementById('emergency-form');
         const suggestionsContainer = document.getElementById('address-suggestions');
+        const suggestionStatus = document.getElementById('address-suggestion-status');
+        const exampleAddressButton = document.getElementById('use-example-address');
         const loadingPanel = document.getElementById('sr-summary-loading');
         const loadingMessage = document.getElementById('sr-loading-message');
         const loadingSteps = loadingPanel ? Array.from(loadingPanel.querySelectorAll('.sr-loading-steps span')) : [];
         let loadingTimer = null;
+        let suggestTimeout;
+        let suggestionController = null;
+        let suggestionRequestSequence = 0;
+        let activeSuggestionIndex = -1;
 
         function toggleSearchType() {
             if (zipRadio.checked) {
@@ -52,6 +60,15 @@
                 addressContainer.style.display = 'none';
                 zipInput.disabled = false;
                 addressInput.disabled = true;
+                clearTimeout(suggestTimeout);
+                if (suggestionController) {
+                    suggestionController.abort();
+                    suggestionController = null;
+                }
+                suggestionRequestSequence += 1;
+                suggestionsContainer.replaceChildren();
+                suggestionStatus.textContent = '';
+                setSuggestionsExpanded(false);
             } else {
                 zipContainer.style.display = 'none';
                 addressContainer.style.display = 'block';
@@ -88,70 +105,177 @@
         addressRadio.addEventListener('change', toggleSearchType);
         toggleSearchType();
 
-        let suggestTimeout;
-        addressInput.addEventListener('input', function() {
-            clearTimeout(suggestTimeout);
-            candidateInput.value = '';
-            const query = this.value.trim();
+        function suggestionOptions() {
+            return Array.from(suggestionsContainer.querySelectorAll('.address-suggestion'));
+        }
 
-            if (query.length < 5) {
-                suggestionsContainer.style.display = 'none';
+        function setSuggestionsExpanded(expanded) {
+            const shouldExpand = Boolean(expanded && suggestionsContainer.childElementCount);
+            suggestionsContainer.style.display = shouldExpand ? 'block' : 'none';
+            addressInput.setAttribute('aria-expanded', String(shouldExpand));
+            if (!shouldExpand) {
+                activeSuggestionIndex = -1;
+                addressInput.removeAttribute('aria-activedescendant');
+                suggestionOptions().forEach(option => option.setAttribute('aria-selected', 'false'));
+            }
+        }
+
+        function setActiveSuggestion(index) {
+            const options = suggestionOptions();
+            if (!options.length) {
+                setSuggestionsExpanded(false);
                 return;
             }
 
+            activeSuggestionIndex = (index + options.length) % options.length;
+            options.forEach((option, optionIndex) => {
+                option.setAttribute('aria-selected', String(optionIndex === activeSuggestionIndex));
+            });
+            const activeOption = options[activeSuggestionIndex];
+            addressInput.setAttribute('aria-activedescendant', activeOption.id);
+            activeOption.scrollIntoView({block: 'nearest'});
+        }
+
+        function showSuggestionStatus(message) {
+            suggestionsContainer.replaceChildren();
+            setSuggestionsExpanded(false);
+            suggestionStatus.textContent = message;
+        }
+
+        function selectSuggestion(option) {
+            addressInput.value = option.dataset.address;
+            candidateInput.value = option.dataset.candidateId;
+            setSuggestionsExpanded(false);
+            suggestionStatus.textContent = 'Address match selected.';
+            showMessage('Address match selected. Review it, then continue.', 'success');
+            if (window.trackStayReadyEvent) {
+                window.trackStayReadyEvent('location_candidate_selected', {
+                    page: 'home',
+                    status: 'selected'
+                });
+            }
+        }
+
+        addressInput.addEventListener('input', function() {
+            clearTimeout(suggestTimeout);
+            if (suggestionController) {
+                suggestionController.abort();
+                suggestionController = null;
+            }
+            suggestionRequestSequence += 1;
+            candidateInput.value = '';
+            activeSuggestionIndex = -1;
+            addressInput.removeAttribute('aria-activedescendant');
+            suggestionStatus.textContent = '';
+            const query = this.value.trim();
+
+            if (query.length < 5) {
+                suggestionsContainer.replaceChildren();
+                setSuggestionsExpanded(false);
+                return;
+            }
+
+            const requestSequence = suggestionRequestSequence;
             suggestTimeout = setTimeout(async () => {
+                suggestionController = new AbortController();
                 try {
                     const response = await fetch(`/api/location/suggestions?q=${encodeURIComponent(query)}`, {
-                        headers: {'Accept': 'application/json'}
+                        headers: {'Accept': 'application/json'},
+                        signal: suggestionController.signal
                     });
                     const data = await response.json();
-                    suggestionsContainer.replaceChildren();
-                    if (!response.ok || !data.candidates || data.candidates.length === 0) {
-                        const status = document.createElement('div');
-                        status.className = 'list-group-item text-muted';
-                        status.textContent = data.error || 'No county address-point match. Use ZIP fallback or place a map pin.';
-                        suggestionsContainer.appendChild(status);
-                        suggestionsContainer.style.display = 'block';
+                    if (requestSequence !== suggestionRequestSequence) {
                         return;
                     }
-                    data.candidates.forEach(candidate => {
-                        const button = document.createElement('button');
-                        button.type = 'button';
-                        button.className = 'list-group-item list-group-item-action address-suggestion';
-                        button.dataset.address = candidate.display_label;
-                        button.dataset.candidateId = candidate.candidate_id;
-                        button.setAttribute('role', 'option');
-                        button.textContent = candidate.display_label;
-                        suggestionsContainer.appendChild(button);
-                    });
-                    suggestionsContainer.style.display = 'block';
-                } catch (error) {
                     suggestionsContainer.replaceChildren();
-                    const status = document.createElement('div');
-                    status.className = 'list-group-item text-muted';
-                    status.textContent = 'Address lookup is temporarily unavailable. ZIP fallback remains available.';
-                    suggestionsContainer.appendChild(status);
-                    suggestionsContainer.style.display = 'block';
+                    if (!response.ok || !data.candidates || data.candidates.length === 0) {
+                        showSuggestionStatus(data.error || 'No county address-point match. Use ZIP fallback or place a map pin.');
+                        return;
+                    }
+                    data.candidates.forEach((candidate, index) => {
+                        const option = document.createElement('div');
+                        option.id = `address-suggestion-${index}`;
+                        option.className = 'list-group-item list-group-item-action address-suggestion';
+                        option.dataset.address = candidate.display_label;
+                        option.dataset.candidateId = candidate.candidate_id;
+                        option.setAttribute('role', 'option');
+                        option.setAttribute('aria-selected', 'false');
+                        option.textContent = candidate.display_label;
+                        suggestionsContainer.appendChild(option);
+                    });
+                    suggestionStatus.textContent = `${data.candidates.length} address ${data.candidates.length === 1 ? 'match' : 'matches'} available.`;
+                    setSuggestionsExpanded(true);
+                } catch (error) {
+                    if (error.name === 'AbortError' || requestSequence !== suggestionRequestSequence) {
+                        return;
+                    }
+                    showSuggestionStatus('Address lookup is temporarily unavailable. ZIP fallback remains available.');
+                } finally {
+                    if (requestSequence === suggestionRequestSequence) {
+                        suggestionController = null;
+                    }
                 }
             }, 300);
         });
 
-        suggestionsContainer.addEventListener('click', function(e) {
-            const button = e.target.closest('.address-suggestion');
-            if (!button) {
+        addressInput.addEventListener('keydown', function(event) {
+            const options = suggestionOptions();
+            if (event.key === 'Escape') {
+                if (this.getAttribute('aria-expanded') === 'true') {
+                    event.preventDefault();
+                    setSuggestionsExpanded(false);
+                }
                 return;
             }
-
-            addressInput.value = button.dataset.address;
-            candidateInput.value = button.dataset.candidateId;
-            suggestionsContainer.style.display = 'none';
-            showMessage('Address match selected. Review it, then continue.', 'success');
+            if (!options.length) {
+                return;
+            }
+            if (
+                this.getAttribute('aria-expanded') !== 'true'
+                && (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+            ) {
+                event.preventDefault();
+                setSuggestionsExpanded(true);
+                setActiveSuggestion(event.key === 'ArrowUp' ? options.length - 1 : 0);
+                return;
+            }
+            if (this.getAttribute('aria-expanded') !== 'true') {
+                return;
+            }
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                setActiveSuggestion(activeSuggestionIndex + 1);
+            } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                setActiveSuggestion(activeSuggestionIndex < 0 ? options.length - 1 : activeSuggestionIndex - 1);
+            } else if (event.key === 'Enter' && activeSuggestionIndex >= 0) {
+                event.preventDefault();
+                selectSuggestion(options[activeSuggestionIndex]);
+            }
         });
 
-        document.addEventListener('click', function(e) {
-            if (!addressInput.contains(e.target) && !suggestionsContainer.contains(e.target)) {
-                suggestionsContainer.style.display = 'none';
+        suggestionsContainer.addEventListener('click', function(event) {
+            const option = event.target.closest('.address-suggestion');
+            if (option) {
+                selectSuggestion(option);
             }
+        });
+
+        document.addEventListener('click', function(event) {
+            if (event.target !== addressInput && !suggestionsContainer.contains(event.target)) {
+                setSuggestionsExpanded(false);
+            }
+        });
+
+        exampleAddressButton.addEventListener('click', function() {
+            addressRadio.checked = true;
+            zipRadio.checked = false;
+            toggleSearchType();
+            addressInput.value = '1 Frank H Ogawa Plz, Oakland, CA 94612';
+            candidateInput.value = '';
+            addressInput.dispatchEvent(new Event('input', {bubbles: true}));
+            addressInput.focus();
+            showMessage('Public civic address entered. Choose the verified county match to continue.', 'info');
         });
 
         document.getElementById('locate-me-btn').addEventListener('click', function() {
@@ -250,6 +374,14 @@
                 e.preventDefault();
                 showMessage('Please enter a complete street address.', 'error');
                 return;
+            }
+
+            if (window.trackStayReadyEvent) {
+                window.trackStayReadyEvent('address_search_submitted', {
+                    page: 'home',
+                    status: 'submitted',
+                    result_type: zipRadio.checked ? 'zip' : 'address'
+                });
             }
 
             const loadingMessages = [

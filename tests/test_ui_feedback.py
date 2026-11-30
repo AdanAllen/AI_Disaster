@@ -27,7 +27,9 @@ class UIFeedbackTests(unittest.TestCase):
         html = self.client.get("/").get_data(as_text=True)
 
         self.assertIn('class="skip-link"', html)
-        self.assertNotIn("addressInput.focus()", html)
+        self.assertNotIn("autofocus", html)
+        before_example_control = html.split("exampleAddressButton.addEventListener", 1)[0]
+        self.assertNotIn("addressInput.focus()", before_example_control)
         self.assertLess(html.index('class="skip-link"'), html.index('id="address"'))
 
     def test_summary_has_scan_first_sections_and_plain_language_help(self):
@@ -46,7 +48,8 @@ class UIFeedbackTests(unittest.TestCase):
         self.assertIn("What deserves your attention", html)
         self.assertIn("Official source details and all returned checks", html)
         self.assertIn("What StayReady cannot determine", html)
-        self.assertIn("Start with these high-impact actions", html)
+        self.assertIn("Take one practical step now", html)
+        self.assertIn("Update your progress", html)
         self.assertIn("FEMA flood zone X", html)
         self.assertIn("CGS Liquefaction Zones", html)
         self.assertIn("No mapped match found", html)

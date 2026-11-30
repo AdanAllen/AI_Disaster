@@ -1,0 +1,211 @@
+{
+  "source": "static/FireHaz.geojson",
+  "source_sha256": "49752218e27a0ab166ef33a001bde7f615404e21bf90869630f4680a11d363e8",
+  "zip_boundaries": "static/zipbound.geojson",
+  "zip_boundaries_sha256": "f61260e6eb25e7ec143bb9b4fa7411b67c9e903e5eec66d372d30a9f7a491db7",
+  "zip_count": 49,
+  "skipped_invalid_features": 0,
+  "processing": {
+    "purpose": "display_only",
+    "tolerance_degrees": 0.00012,
+    "address_evidence_source": false
+  },
+  "files": {
+    "94501": {
+      "feature_count": 1,
+      "bytes": 10269
+    },
+    "94502": {
+      "feature_count": 1,
+      "bytes": 1628
+    },
+    "94536": {
+      "feature_count": 4,
+      "bytes": 34637
+    },
+    "94538": {
+      "feature_count": 2,
+      "bytes": 21154
+    },
+    "94539": {
+      "feature_count": 12,
+      "bytes": 81964
+    },
+    "94541": {
+      "feature_count": 4,
+      "bytes": 16668
+    },
+    "94542": {
+      "feature_count": 13,
+      "bytes": 81158
+    },
+    "94544": {
+      "feature_count": 9,
+      "bytes": 31634
+    },
+    "94545": {
+      "feature_count": 1,
+      "bytes": 6769
+    },
+    "94546": {
+      "feature_count": 19,
+      "bytes": 88543
+    },
+    "94550": {
+      "feature_count": 23,
+      "bytes": 423282
+    },
+    "94551": {
+      "feature_count": 15,
+      "bytes": 136429
+    },
+    "94552": {
+      "feature_count": 29,
+      "bytes": 97248
+    },
+    "94555": {
+      "feature_count": 1,
+      "bytes": 11457
+    },
+    "94560": {
+      "feature_count": 1,
+      "bytes": 8408
+    },
+    "94566": {
+      "feature_count": 15,
+      "bytes": 111318
+    },
+    "94568": {
+      "feature_count": 13,
+      "bytes": 87668
+    },
+    "94577": {
+      "feature_count": 5,
+      "bytes": 19293
+    },
+    "94578": {
+      "feature_count": 8,
+      "bytes": 19727
+    },
+    "94579": {
+      "feature_count": 1,
+      "bytes": 3328
+    },
+    "94580": {
+      "feature_count": 1,
+      "bytes": 3831
+    },
+    "94586": {
+      "feature_count": 15,
+      "bytes": 111177
+    },
+    "94587": {
+      "feature_count": 6,
+      "bytes": 37754
+    },
+    "94588": {
+      "feature_count": 18,
+      "bytes": 100857
+    },
+    "94601": {
+      "feature_count": 1,
+      "bytes": 3394
+    },
+    "94602": {
+      "feature_count": 5,
+      "bytes": 12741
+    },
+    "94603": {
+      "feature_count": 1,
+      "bytes": 3248
+    },
+    "94605": {
+      "feature_count": 10,
+      "bytes": 66277
+    },
+    "94606": {
+      "feature_count": 1,
+      "bytes": 4345
+    },
+    "94607": {
+      "feature_count": 1,
+      "bytes": 9004
+    },
+    "94608": {
+      "feature_count": 1,
+      "bytes": 4611
+    },
+    "94609": {
+      "feature_count": 1,
+      "bytes": 2807
+    },
+    "94610": {
+      "feature_count": 1,
+      "bytes": 5581
+    },
+    "94611": {
+      "feature_count": 27,
+      "bytes": 103093
+    },
+    "94612": {
+      "feature_count": 1,
+      "bytes": 2576
+    },
+    "94613": {
+      "feature_count": 1,
+      "bytes": 1150
+    },
+    "94618": {
+      "feature_count": 4,
+      "bytes": 12340
+    },
+    "94619": {
+      "feature_count": 11,
+      "bytes": 46345
+    },
+    "94621": {
+      "feature_count": 1,
+      "bytes": 7174
+    },
+    "94702": {
+      "feature_count": 1,
+      "bytes": 1521
+    },
+    "94703": {
+      "feature_count": 1,
+      "bytes": 2113
+    },
+    "94704": {
+      "feature_count": 3,
+      "bytes": 8195
+    },
+    "94705": {
+      "feature_count": 6,
+      "bytes": 17104
+    },
+    "94706": {
+      "feature_count": 1,
+      "bytes": 2711
+    },
+    "94707": {
+      "feature_count": 4,
+      "bytes": 9274
+    },
+    "94708": {
+      "feature_count": 6,
+      "bytes": 36305
+    },
+    "94709": {
+      "feature_count": 1,
+      "bytes": 1040
+    },
+    "94710": {
+      "feature_count": 1,
+      "bytes": 6454
+    },
+    "94720": {
+      "feature_count": 5,
+      "bytes": 16265
+    }
+  }
+}
