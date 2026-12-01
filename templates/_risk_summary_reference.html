@@ -122,8 +122,24 @@
         <section class="sr-main-picture" id="top-concerns" aria-labelledby="main-picture-title">
             <header class="sr-summary-section-heading">
                 <h2 id="main-picture-title">Hazard findings</h2>
-                <p>See what the sources returned for this location. Open each finding for its sources and limits.</p>
             </header>
+
+            {% if canonical_summary.published_hazard_context %}
+            <section class="sr-official-findings" aria-labelledby="official-findings-title">
+                <h3 id="official-findings-title">What official sources tell us</h3>
+                <ul>
+                    {% for fact in canonical_summary.published_hazard_context %}
+                    <li>
+                        <span class="sr-scope-label">{{ fact.scope }}</span>
+                        <h4>{{ fact.title }}</h4>
+                        <p>{{ fact.finding }}</p>
+                        <p class="sr-official-finding-limit">{{ fact.limit }}</p>
+                        <a href="{{ fact.url }}" target="_blank" rel="noopener noreferrer">{{ fact.source }} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </section>
+            {% endif %}
 
             {% if is_zip_fallback %}
             <div class="sr-zip-fallback-panel">
@@ -131,6 +147,11 @@
                 <p>Broad ZIP fallback context only. Enter a street address to check available layers at a point.</p>
             </div>
             {% else %}
+            {% if quality.all_map_sources_withheld %}
+            <details class="sr-unpublished-address-checks">
+                <summary>Address map checks and official links</summary>
+                <p>StayReady has no published map checks for this address. Open a hazard below to check the location in the agency’s source.</p>
+            {% endif %}
             <div class="sr-hazard-evidence-list">
             {% for hazard in summary_hazards[:5] %}
                 <article class="sr-hazard-evidence-card is-{{ hazard.attention.category }}">
@@ -198,7 +219,11 @@
                                 <p>{{ record.finding }}</p>
                                 <small>{{ record.source_agency or "Official public source" }} · {% if record.review_status == "official_provisional" %}Official source, provisional StayReady integration{% else %}{{ record.review_status | replace('_', ' ') | title }}{% endif %}{% if record.checked_at %} · checked {{ record.checked_at }}{% endif %}</small>
                                 {% if record.limitations %}<p class="sr-record-limit">{{ record.limitations[0] }}</p>{% endif %}
-                                {% if record.source_url %}<a href="{{ record.source_url }}" target="_blank" rel="noopener noreferrer">Open official source</a>{% endif %}
+                                {% if record.viewer_url %}
+                                <a href="{{ record.viewer_url }}" target="_blank" rel="noopener noreferrer">Check the official map</a>
+                                {% elif record.source_url %}
+                                <a href="{{ record.source_url }}" target="_blank" rel="noopener noreferrer">Open official source</a>
+                                {% endif %}
                             </section>
                         {% else %}
                             <p>No address-level dataset record is available for this hazard.</p>
@@ -218,6 +243,7 @@
                 <div class="sr-zip-fallback-panel">No normalized hazard evidence is available for this location.</div>
             {% endfor %}
             </div>
+            {% if quality.all_map_sources_withheld %}</details>{% endif %}
             {% endif %}
         </section>
 
@@ -225,7 +251,7 @@
         </div>
 
         <section class="sr-unknowns" aria-labelledby="unknowns-title">
-            <div><h2 id="unknowns-title">What StayReady cannot determine</h2><p>Each finding describes what a source shows at the checked point. These details need other information.</p></div>
+            <div><h2 id="unknowns-title">What StayReady cannot determine</h2><p>Each source covers a particular place and question. These details need other information.</p></div>
             <ul>{% for item in canonical_summary.unknowns %}<li><i class="fas fa-circle-question" aria-hidden="true"></i>{{ item }}</li>{% endfor %}</ul>
         </section>
 

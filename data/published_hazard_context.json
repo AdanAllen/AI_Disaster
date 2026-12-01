@@ -1,0 +1,40 @@
+{
+  "oakland_city_hall": [
+    {
+      "scope": "Oakland City Hall · Building history",
+      "title": "The 1989 earthquake damaged City Hall",
+      "finding": "The 1989 Loma Prieta earthquake significantly damaged Oakland City Hall and forced city operations out of the building. A seismic retrofit in 1992–1994 installed base isolators to reduce the shaking transmitted to the building.",
+      "limit": "This history describes the documented retrofit. Current building condition and performance in a future earthquake require a separate assessment.",
+      "source": "USGS field guide, Stop 7: Oakland City Hall",
+      "url": "https://earthquake.usgs.gov/earthquakes/events/1868calif/pdf/fld007_17e.pdf"
+    }
+  ],
+  "bay_area": [
+    {
+      "scope": "San Francisco Bay region · Earthquake forecast",
+      "title": "USGS forecast a 72% chance of a magnitude 6.7+ earthquake",
+      "finding": "That estimate is for at least one earthquake of that magnitude somewhere in the San Francisco Bay region during the full 2014–2043 forecast window.",
+      "limit": "Shaking and damage at a specific building depend on local conditions.",
+      "source": "USGS Fact Sheet 2016–3020",
+      "url": "https://pubs.usgs.gov/fs/2016/3020/fs20163020.pdf"
+    }
+  ],
+  "oakland": [
+    {
+      "scope": "Oakland · Flooding",
+      "title": "Heavy rain can overwhelm Oakland’s storm drains",
+      "finding": "Oakland Public Works reports that heavy rain can overwhelm parts of the storm-drain system. The city investigated localized flooding in Columbia Gardens and Brookfield Village.",
+      "limit": "Street flooding and FEMA flood-zone designations answer different questions. Check the official maps for the location you want to assess.",
+      "source": "City of Oakland Storm Drainage Master Plan",
+      "url": "https://www.oaklandca.gov/Community/Community-Development/Sustainability-Environment/Creeks-Watershed-and-Stormwater/Storm-Drainage-Master-Plan"
+    },
+    {
+      "scope": "Oakland · Wildfire history",
+      "title": "The 1991 Oakland Hills Fire burned 1,520 acres",
+      "finding": "The City of Oakland records that the 1991 Oakland Hills Fire destroyed thousands of homes. It identifies the wildland–urban interface as the area most exposed to wildfire and says windborne embers can also affect other neighborhoods.",
+      "limit": "This history and citywide guidance describe local wildfire impacts. Use the official fire severity map to check a specific point.",
+      "source": "City of Oakland wildfire guidance",
+      "url": "https://www.oaklandca.gov/Public-Safety-Streets/Fire/EMSD/Ready-Oakland/Stay-Informed/Wildfires"
+    }
+  ]
+}

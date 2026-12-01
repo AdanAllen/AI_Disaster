@@ -55,6 +55,11 @@ def load_resident_guidance_chunks() -> List[Dict]:
     return _load_json_file("resident_guidance_chunks.json", [])
 
 
+@lru_cache(maxsize=1)
+def load_published_hazard_context() -> Dict[str, List[Dict]]:
+    return _load_json_file("data/published_hazard_context.json", {})
+
+
 def normalize_jurisdiction_name(value: str) -> str:
     return (value or "").strip().lower().replace(" ", "_").replace("-", "_")
 

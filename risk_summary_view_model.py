@@ -7,8 +7,11 @@ attention, action, and claim-citation scopes.
 
 from typing import Dict, Iterable, List, Optional
 
+from county_location_service import is_oakland_city_hall_address
+from geospatial.registry import DatasetRegistryError, get_default_registry
 from geospatial.service import WITHHELD_MESSAGE
 from hazard_priority import reviewed_subarea_context_for_hazard
+from source_registry import load_published_hazard_context, normalize_jurisdiction_name
 
 
 ADDRESS_OUTCOMES = {
@@ -289,6 +292,14 @@ def _evidence_finding(record: Dict, status: str) -> str:
     return f"{dataset} was not checked."
 
 
+def _agency_viewer_url(dataset_id: str) -> str:
+    try:
+        dataset = get_default_registry().get(dataset_id)
+    except DatasetRegistryError:
+        return ""
+    return dataset.official_viewer_url if dataset else ""
+
+
 def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
     if not address_mode:
         return []
@@ -330,7 +341,7 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
             "url": record.get("source_url") or "",
         }
         finding = {
-            "withheld": "StayReady is waiting for a reviewer to approve this source edition.",
+            "withheld": "StayReady has no published result for this source. Open the agency source to check the location directly.",
             "outside_coverage": "This edition does not cover the selected location.",
         }.get(display_state) or _evidence_finding(record, status)
         scope = "Near address" if status == "proximity_context" else "Address point"
@@ -345,7 +356,7 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
                 "checked_no_match": "Checked, no mapped match found",
                 "data_unavailable": "Data unavailable",
                 "not_checked": "Not checked",
-                "withheld": "Pending review",
+                "withheld": "Map result not published",
                 "outside_coverage": "Outside source coverage",
             }[display_state],
             "finding": finding,
@@ -353,6 +364,7 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
             "claim_type": claim_type,
             "source_agency": record.get("source_agency") or "",
             "source_url": record.get("source_url") or "",
+            "viewer_url": _agency_viewer_url(dataset_id) if display_state == "withheld" else "",
             "checked_at": checked_at,
             "review_status": review_status,
             "limitations": limits,
@@ -440,8 +452,8 @@ def _address_evidence(hazard: Dict, location_context: Dict) -> Dict:
         states = {item["display_state"] for item in records}
         if states == {"withheld"}:
             display_outcome = "withheld"
-            labels[display_outcome] = "Pending review"
-            explanations[display_outcome] = "StayReady is waiting for review of these map sources. You can still use the preparedness steps."
+            labels[display_outcome] = "Map result not published"
+            explanations[display_outcome] = "StayReady has no published address result from these layers. Use the agency maps to check the location directly."
         elif states == {"outside_coverage"}:
             display_outcome = "outside_coverage"
             labels[display_outcome] = "Outside source coverage"
@@ -456,7 +468,7 @@ def _address_evidence(hazard: Dict, location_context: Dict) -> Dict:
         "proximity": proximity,
         "nonmatches": nonmatches,
         "unavailable": unavailable,
-        "has_source_failures": bool(unavailable),
+        "has_source_failures": any(item["display_state"] == "data_unavailable" for item in unavailable),
         "explanation": explanations[display_outcome],
         "claims": claims,
         "limitations": _dedupe(hazard.get("limitations") or []),
@@ -519,6 +531,8 @@ def _interpretation(hazard: Dict, address: Dict, regional: Dict, subarea: Dict) 
         lead = address["findings"][0] if address["findings"] else "A mapped feature is near the selected point; this is not zone membership."
     elif address["outcome"] == "checked_no_match":
         lead = "The checked address layers did not return a qualifying mapped match. This does not rule out indirect, unmapped, or future impacts."
+    elif address["display_outcome"] == "withheld":
+        lead = address["explanation"]
     elif address["outcome"] == "data_unavailable":
         lead = "One or more address-level source checks were unavailable. Missing data was not treated as a safer result."
     else:
@@ -531,6 +545,20 @@ def _interpretation(hazard: Dict, address: Dict, regional: Dict, subarea: Dict) 
         parts.append("Another source check was unavailable, so valid returned findings remain visible while that gap stays unknown.")
     parts.append("Building condition and household vulnerability remain unknown.")
     return " ".join(_dedupe(parts))
+
+
+def _published_hazard_context(location_context: Dict, *, address_mode: bool) -> List[Dict]:
+    """Select agency-published history and forecasts at their documented scope."""
+    if normalize_jurisdiction_name(location_context.get("county")) != "alameda_county":
+        return []
+    published = load_published_hazard_context()
+    oakland = normalize_jurisdiction_name(location_context.get("city")) == "oakland"
+    city_hall = oakland and address_mode and is_oakland_city_hall_address(location_context.get("address"))
+    facts = list(published.get("oakland_city_hall", [])) if city_hall else []
+    facts.extend(published.get("bay_area", []))
+    if oakland:
+        facts.extend(published.get("oakland", []))
+    return facts
 
 
 def build_canonical_risk_summary(location_context: Dict, hazards: List[Dict], hazard_priorities: List[Dict]) -> Dict:
@@ -581,10 +609,12 @@ def build_canonical_risk_summary(location_context: Dict, hazards: List[Dict], ha
     unavailable_count = sum(item.get("status") == "data_unavailable" for item in check_records)
     completed_count = sum(item.get("status") in {"mapped_match", "checked_no_match", "proximity_context"} for item in check_records)
     address_mode = location_context.get("location_mode") == "address" and location_context.get("has_precise_location") is not False
+    all_map_sources_withheld = bool(check_records) and all(item["display_state"] == "withheld" for item in check_records)
     return {
         "location_mode": location_context.get("location_mode") or "unknown",
         "location_label": location_context.get("display_name") or "Selected location",
         "hazards": normalized,
+        "published_hazard_context": _published_hazard_context(location_context, address_mode=address_mode),
         "result_quality": {
             "is_address_level": bool(address_mode),
             "precision_label": location_context.get("precision_label") or "Unknown",
@@ -595,7 +625,10 @@ def build_canonical_risk_summary(location_context: Dict, hazards: List[Dict], ha
             ),
             "completed_check_count": completed_count,
             "unavailable_check_count": unavailable_count,
+            "all_map_sources_withheld": all_map_sources_withheld,
             "status_label": (
+                "No published address map results"
+                if all_map_sources_withheld else
                 "Some source checks unavailable"
                 if unavailable_count else
                 "Address-level checks returned"

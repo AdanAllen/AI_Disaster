@@ -37,6 +37,7 @@ WORLD_GEOCODER_URL = (
     "https://geocode-api.arcgis.com/arcgis/rest/services/World/GeocodeServer"
 )
 ALAMEDA_SEARCH_EXTENT = "-122.38,37.45,-121.46,37.91"
+OAKLAND_CITY_HALL_ADDRESS = "1 Frank H Ogawa Plz, Oakland, CA 94612"
 REQUEST_TIMEOUT = (3.05, 8)
 ACCEPTED_WORLD_MATCH_TYPES = {"PointAddress", "Subaddress", "StreetAddress"}
 PO_BOX_RE = re.compile(r"\bP(?:OST(?:AL)?)?\.?\s*O(?:FFICE)?\.?\s*BOX\b", re.I)
@@ -158,6 +159,10 @@ def _normalize_lookup(value: str) -> str:
         STREET_SUFFIX_ABBREVIATIONS.get(token, token)
         for token in value.split()
     )
+
+
+def is_oakland_city_hall_address(address: str) -> bool:
+    return _normalize_lookup(address) == _normalize_lookup(OAKLAND_CITY_HALL_ADDRESS)
 
 
 def _display_address(attributes: dict[str, Any]) -> str:
@@ -286,6 +291,8 @@ def suggest_locations(query: str, limit: int = 5) -> list[LocationCandidate]:
         raise UnsupportedLocationInput(
             "PO boxes cannot receive address-level mapped evidence. Use a ZIP code or community."
         )
+    if _normalize_lookup(query) == "OAKLAND CITY HALL":
+        query = OAKLAND_CITY_HALL_ADDRESS
     county = _county_candidates(query, limit)
     if county:
         return county

@@ -46,3 +46,17 @@ does not establish an intersection at an address.
 2. Reconcile each discrepancy, record the source edition, retrieval date, CRS, coverage evidence and approved claim wording, and confirm the current snapshot hash or service fingerprint. Preserve unresolved editions as provisional or document an explicit unavailable or retired decision.
 3. Update `data/geospatial/datasets.json` with the reviewed edition, status, `human_reviewer` and `human_reviewed_at` only after the signed decision. Retain the evidence reference under the release record. Re-run deterministic and live checks, validate the build artifacts, and confirm the staging UI says what the dataset actually supports.
 4. Record the independent mapped-methodology decision in `data/release_approvals.json`. Keep the verified-only policy active during the staged release.
+
+## Oakland City Hall point comparison
+
+On November 29, 2026 Pacific time, Alameda County Address Points returned object 306593 for 1 Frank H. Ogawa Plaza at latitude `37.80539682125327`, longitude `-122.27278362400182` (WGS84). The official city boundary resolved the point to Oakland. The existing gold-set query and adapter code compared this public point against the registered sources. These automated findings are for the reviewer worksheet.
+
+| Check | Official response and StayReady comparison | Reviewer focus |
+| --- | --- | --- |
+| [FEMA Flood Map Service Center](https://msc.fema.gov/portal/home) | Live layer 28 returned `FLD_ZONE=X`, `AREA OF MINIMAL FLOOD HAZARD`, and `SFHA_TF=F`. The local adapter also returned Zone X and no SFHA match. Layer 3 returned printed panel `06001C0067H`, effective December 21, 2018, and overlapping non-printed open-water panel `0602980145A`. | Start with FEMA. Confirm the applicable printed panel and exact unshaded Zone X wording in the official viewer, then check the county boundary and Zone D controls before approving the edition. |
+| [CAL FIRE severity viewer](https://experience.arcgis.com/experience/6a9cb66bb1824cd98756812af41292a0) | Both implementations returned no qualifying severity polygon at the point. | Confirm which responsibility-area and locally effective map apply, including the status of the 2025 LRA recommendation. |
+| [CGS tsunami maps](https://www.conservation.ca.gov/cgs/tsunami/maps) | The service explicitly returned `No, Outside Hazard Area`. The StayReady adapter returned no hazard-area match. | Confirm the published viewer edition, inland comparison, and wording about the named evacuation-planning boundary. |
+| [CGS earthquake zone maps](https://maps.conservation.ca.gov/cgs/informationwarehouse/regulatorymaps/) and [DWR dam scenarios](https://fmds.water.ca.gov/maps/damim/) | The three CGS regulatory-zone endpoints and DWR's approved-scenarios layer each returned zero matching features. | Establish evaluated coverage before interpreting an empty feature response. |
+| [USGS Quaternary Faults](https://earthquake.usgs.gov/hazards/qfaults/) | The official comparison calculated approximately 5.838 km to the Hayward fault zone. The local trace snapshot calculated 5.84 km. | Confirm snapshot lineage and review the distance methodology before publishing proximity context. |
+
+The report's published history and forecasts cite USGS and City of Oakland documents directly. The address map results above require review of the exact registered editions before publication.

@@ -84,6 +84,23 @@ def oakland_priority(*, publishable=False):
 
 
 class CanonicalRiskSummaryTests(unittest.TestCase):
+    def test_published_context_uses_building_city_and_region_at_their_own_scope(self):
+        city_hall = {**location("Oakland"), "address": "1 Frank H. Ogawa Plaza, Oakland, CA, 94612"}
+        nearby = {**city_hall, "address": "11 Frank H Ogawa Plz, Oakland, CA, 94612"}
+        for context, expected_scopes in (
+            (city_hall, ["Oakland City Hall", "San Francisco Bay region", "Oakland", "Oakland"]),
+            (nearby, ["San Francisco Bay region", "Oakland", "Oakland"]),
+            ({**city_hall, "location_mode": "map_pin"}, ["San Francisco Bay region", "Oakland", "Oakland"]),
+            (location("Berkeley"), ["San Francisco Bay region"]),
+            ({"county": "Alameda County", "location_mode": "zip"}, ["San Francisco Bay region"]),
+            ({**city_hall, "county": "Contra Costa County"}, []),
+        ):
+            with self.subTest(context=context):
+                model = build_canonical_risk_summary(context, [], [])
+                facts = model["published_hazard_context"]
+                self.assertEqual([fact["scope"].split(" · ")[0] for fact in facts], expected_scopes)
+                self.assertTrue(all(fact["url"].startswith("https://") and fact["limit"] for fact in facts))
+
     def test_berkeley_nonmatch_has_unknown_vulnerability_and_no_address_rating(self):
         record = evidence(matched=False, dataset="CGS Liquefaction Zones", label="No mapped match found.")
         model = build_canonical_risk_summary(location(), [hazard(records=[record])], [])
@@ -285,6 +302,7 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
             with self.subTest(status=status):
                 record = evidence(matched=None, dataset="Official flood map", label="")
                 record.update({
+                    "dataset_id": "fema_nfhl_local",
                     "evidence_status": status,
                     "status": "not_checked",
                     "limitations": limitations,
@@ -299,6 +317,9 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
                 self.assertEqual(address["records"][0]["display_state"], display)
                 self.assertFalse(address["mapped_matches"])
                 self.assertFalse(address["nonmatches"])
+                self.assertEqual(model["result_quality"]["all_map_sources_withheld"], display == "withheld")
+                expected_viewer = "https://msc.fema.gov/portal/home" if display == "withheld" else ""
+                self.assertEqual(address["records"][0]["viewer_url"], expected_viewer)
 
 
 if __name__ == "__main__":

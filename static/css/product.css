@@ -773,6 +773,23 @@ body.sr-professional {
 .sr-report-body .sr-follow-up-actions ol { grid-template-columns: minmax(0, 1fr); margin: .75rem 0 0; }
 .sr-report-body .sr-action-plan-tools { margin-top: .9rem; }
 .sr-report-body .sr-action-plan-tools .btn { min-height: 44px; font-size: .82rem; text-wrap: balance; }
+.sr-official-findings {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    margin-bottom: 1rem;
+    padding: 1rem;
+}
+.sr-official-findings > h3 { font-size: 1.15rem; margin: 0 0 .8rem; }
+.sr-official-findings ul { list-style: none; padding: 0; margin: 0; }
+.sr-official-findings li { border-top: 1px solid var(--line); padding: .85rem 0; }
+.sr-official-findings li:last-child { padding-bottom: 0; }
+.sr-official-findings h4 { font-size: 1rem; margin: .2rem 0 .35rem; }
+.sr-official-findings li p { margin: 0 0 .45rem; }
+.sr-official-finding-limit { font-size: .84rem; color: var(--muted); }
+.sr-official-findings li a { font-size: .85rem; font-weight: 650; }
+.sr-unpublished-address-checks > summary { color: var(--ref-link); cursor: pointer; font-weight: 650; padding: .45rem 0; }
+.sr-unpublished-address-checks > p { color: var(--muted); margin: .35rem 0 .8rem; }
 .sr-professional .sr-hazard-evidence-list { gap: .7rem; }
 .sr-professional .sr-hazard-evidence-card {
     border: 1px solid var(--line);

@@ -21,6 +21,7 @@ from pathlib import Path
 
 from action_library_service import select_action_ids
 from county_location_service import (
+    OAKLAND_CITY_HALL_ADDRESS as EXAMPLE_ADDRESS,
     LocationCandidate,
     LocationServiceError,
     UnsupportedLocationInput,
@@ -134,7 +135,6 @@ UPDATE_CONSENT_VERSION = "2026-06-11"
 MAX_WILDFIRE_MAP_RESPONSE_BYTES = 4_000_000
 MAX_WILDFIRE_SLICE_BYTES = 1_000_000
 MAX_FAULT_MAP_RESPONSE_BYTES = 2_500_000
-EXAMPLE_ADDRESS = "1 Frank H Ogawa Plz, Oakland, CA 94612"
 MAP_DATA_FILES = frozenset(name.casefold() for name in (
     "FldHaz.geojson", "FemaFirmPanels.geojson", "FireHaz.geojson",
     "FireHazSRA.geojson", "FireHazLRARecommended.geojson",

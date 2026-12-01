@@ -4,6 +4,7 @@ from unittest.mock import patch
 import app as stayready
 from county_location_service import (
     LocationCandidate,
+    OAKLAND_CITY_HALL_ADDRESS,
     UnsupportedLocationInput,
     _normalize_lookup,
     resolve_jurisdiction,
@@ -53,6 +54,11 @@ class CountyLocationContractTests(unittest.TestCase):
             _normalize_lookup("2263 Santa Clara Avenue, Alameda, CA 94501"),
             "2263 SANTA CLARA AVE ALAMEDA CA 94501",
         )
+
+    def test_oakland_city_hall_name_uses_county_address_lookup(self):
+        with patch("county_location_service._county_candidates", return_value=[county_candidate()]) as search:
+            suggest_locations("Oakland City Hall")
+        search.assert_called_once_with(OAKLAND_CITY_HALL_ADDRESS, 5)
 
     def test_candidate_public_payload_never_contains_coordinates(self):
         payload = county_candidate().public_payload()
