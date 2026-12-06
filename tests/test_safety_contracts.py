@@ -236,7 +236,7 @@ class GISAvailabilityTests(unittest.TestCase):
         self.assertEqual(result.data_status, "not_in_layer")
         self.assertEqual(result.exposure_level, "unknown")
         self.assertFalse(result.is_in_hazard_zone)
-        self.assertIn("not a safety determination", result.why_shown.lower())
+        self.assertIn("no moderate, high, or very high", result.why_shown.lower())
         self.assertIn("smoke", " ".join(result.limitations).lower())
 
     def test_urban_unzoned_polygon_is_not_a_fire_severity_zone_match(self):
@@ -280,7 +280,12 @@ class GISAvailabilityTests(unittest.TestCase):
                 "geometry": polygon,
             }],
         })
-        result = hazard_engine.check_wildfire_layer(37.8, -122.2)
+        def scan_fixture(_spec, filename, lat, lon):
+            path = Path(hazard_engine.BASE_DIR) / "static" / filename
+            return hazard_engine.scan_polygon_features_at_point(path, latitude=lat, longitude=lon)
+
+        with patch("hazard_engine._checked_component", side_effect=scan_fixture):
+            result = hazard_engine.check_wildfire_layer(37.8, -122.2)
         self.assertTrue(result["checked"])
         self.assertFalse(result["inside"])
         self.assertEqual(result["data_status"], "not_in_layer")
@@ -301,7 +306,8 @@ class GISAvailabilityTests(unittest.TestCase):
                 }],
             },
         )
-        check = check_fault_layer(37.8, -122.2)
+        with patch("hazard_engine._component_has_checksum", return_value=True):
+            check = check_fault_layer(37.8, -122.2)
         self.assertTrue(check["checked"])
         self.assertTrue(check["near"])
 

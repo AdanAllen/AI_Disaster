@@ -220,12 +220,12 @@ class HazardGuidePresentationTests(unittest.TestCase):
             "agency": "Agency",
             "url": "https://example.gov",
             "supports": "Supports this check.",
-            "status_label": "Official source; StayReady integration under review",
+            "status_label": "Official agency data",
         }]
         guide = build_hazard_detail_guide(hazard("flood"), {})
         self.assertEqual(
             guide["sources"][0]["status_label"],
-            "Official source; StayReady integration under review",
+            "Official agency data",
         )
 
 

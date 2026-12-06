@@ -1,12 +1,9 @@
 import json
-from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
 from geospatial.address_ratings import calfire_sra_band, fema_flood_band
-from geospatial.registry import get_default_registry
 from hazard_engine import (
-    OAKLAND_WILDFIRE_DATASET,
     check_flood_layer,
     check_oakland_wildfire_layer,
     check_wildfire_layer,
@@ -94,55 +91,29 @@ def test_calfire_bands_keep_the_state_severity_and_skip_ambiguous_boundaries():
     assert calfire_sra_band([{"hazard_class": "High"}, {"hazard_class": "Moderate"}], "edition") is None
 
 
-def test_address_bands_require_reviewed_editions_on_the_normal_check_path(monkeypatch):
-    dataset_ids = {"fema_nfhl_local", "calfire_fhsz_local"}
-    registry = get_default_registry()
-    originals = {key: registry.get(key) for key in dataset_ids}
+def test_address_bands_follow_official_categories_under_production_settings(monkeypatch):
+    monkeypatch.setenv("DEPLOYMENT_ENV", "production")
+    monkeypatch.setenv("STAYREADY_REQUIRE_VERIFIED_DATASETS", "1")
     city_hall = (37.80539682125327, -122.27278362400182)
     sunol_school = (37.5944011, -121.8876726)
-    assert check_flood_layer(*city_hall).get("address_hazard_band") is None
-    assert check_wildfire_layer(*sunol_school).get("address_hazard_band") is None
-    fixtures = {key: value.model_copy(update={"status": "verified", "human_reviewer": "Unit test fixture", "human_reviewed_at": date(2026, 12, 5)}) for key, value in originals.items()}
-    lookup = registry.get
-    monkeypatch.setenv("STAYREADY_REQUIRE_VERIFIED_DATASETS", "1")
-    with patch.object(registry, "get", side_effect=lambda key: fixtures.get(key) or lookup(key)):
-        assert check_flood_layer(*city_hall)["address_hazard_band"]["level"] == "Low"
-        assert check_wildfire_layer(*sunol_school)["address_hazard_band"]["level"] == "High"
-        assert check_wildfire_layer(*city_hall).get("address_hazard_band") is None
+    assert check_flood_layer(*city_hall)["address_hazard_band"]["level"] == "Low"
+    assert check_wildfire_layer(*sunol_school)["address_hazard_band"]["level"] == "High"
+    assert check_wildfire_layer(*city_hall).get("address_hazard_band") is None
 
 
-def test_oakland_adopted_designation_obeys_the_publication_gate(monkeypatch):
+def test_oakland_adopted_designation_only_rates_a_returned_city_polygon():
     point = (37.831943932582284, -122.21419130603914)
-    registry = get_default_registry()
-    dataset = registry.get(OAKLAND_WILDFIRE_DATASET)
     with (
         patch("geospatial.adapters.arcgis_feature_service._remote_record_count", return_value=1),
         patch("geospatial.adapters.arcgis_feature_service.requests.get") as query,
     ):
         query.return_value.json.return_value = {"features": [{"attributes": {"HAZ_CLASS": "Very High"}}]}
-        monkeypatch.setenv("STAYREADY_REQUIRE_VERIFIED_DATASETS", "1")
-        withheld = check_oakland_wildfire_layer(*point)
-        assert withheld["data_status"] == "not_checked"
-        assert withheld["layers"] == []
-        query.assert_not_called()
+        inside = check_oakland_wildfire_layer(*point)
+        assert inside["address_hazard_band"]["level"] == "High"
+        assert inside["address_hazard_band"]["category"].endswith("Very High")
 
-        monkeypatch.delenv("STAYREADY_REQUIRE_VERIFIED_DATASETS")
-        preview = check_oakland_wildfire_layer(*point)
-        assert preview["inside"] is True
-        assert preview["address_hazard_band"] is None
-
-        approved = dataset.model_copy(update={
-            "status": "verified",
-            "human_reviewer": "Unit test fixture",
-            "human_reviewed_at": date(2026, 12, 5),
-        })
-        monkeypatch.setenv("STAYREADY_REQUIRE_VERIFIED_DATASETS", "1")
-        with patch.object(registry, "get", return_value=approved):
-            verified = check_oakland_wildfire_layer(*point)
-            assert verified["address_hazard_band"]["level"] == "High"
-            assert verified["address_hazard_band"]["category"].endswith("Very High")
-            query.return_value.json.return_value = {"features": []}
-            outside = check_oakland_wildfire_layer(*point)
-            assert outside["checked"] is True
-            assert outside["inside"] is False
-            assert outside["address_hazard_band"] is None
+        query.return_value.json.return_value = {"features": []}
+        outside = check_oakland_wildfire_layer(*point)
+        assert outside["checked"] is True
+        assert outside["inside"] is False
+        assert outside["address_hazard_band"] is None

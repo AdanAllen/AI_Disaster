@@ -61,7 +61,7 @@ class GeospatialEngineTests(unittest.TestCase):
             "hazard_type": "flood",
             "agency": "Test Government Agency",
             "authoritative_landing_url": "https://example.gov/flood",
-            "exact_service_or_download_url": "",
+            "exact_service_or_download_url": "https://example.gov/flood.geojson",
             "dataset_name": "Test flood polygons",
             "claim_type": "regulatory_zone",
             "source_type": "local_snapshot",

@@ -40,9 +40,9 @@ from feedback_forms import (
     UpdateInterestForm,
 )
 from geospatial.registry import DatasetRegistryError, get_default_registry
-from geospatial.service import GeospatialEvidenceService, verified_datasets_required
+from geospatial.service import GeospatialEvidenceService
 from hazard_guide import build_hazard_detail_guide, build_hazard_library
-from hazard_engine import build_hazard_results, merge_structured_result
+from hazard_engine import build_hazard_results, load_fault_layer, merge_structured_result
 from location_service import location_from_session
 from rag_service import retrieve_chunks
 from resident_guidance_engine import build_resident_plan
@@ -209,7 +209,7 @@ def protect_state_changes():
 
 @app.before_request
 def protect_dataset_assets():
-    if request.endpoint != "static" or not verified_datasets_required():
+    if request.endpoint != "static" or not shared_state_is_required():
         return
     filename = posixpath.normpath(request.view_args["filename"]).casefold()
     if filename in MAP_DATA_FILES or filename.startswith((
@@ -1646,13 +1646,13 @@ def map_dataset_publication_gate(dataset_id, source, *, filtered):
         "dataset_review_status": decision["dataset_review_status"],
         "feature_count": 0,
         "filtered": filtered,
-        "data_status": "not_checked",
-        "map_data_status": "not_checked",
+        "data_status": "data_unavailable",
+        "map_data_status": "data_unavailable",
         "address_match_status": "not_checked",
         "publication_status": decision["publication_status"],
         "limitations": [
             decision["message"],
-            "Withheld map data does not establish low hazard or safety.",
+            "Unavailable map data does not establish low hazard or safety.",
         ],
         "message": decision["message"],
     }
@@ -1786,13 +1786,6 @@ def get_zip_boundary(zip_code):
 def home():
     error = session.pop("form_error", None)
     location_context = get_session_location_context()
-    verified_datasets_only = verified_datasets_required()
-    verified_layer_count = 0
-    if verified_datasets_only:
-        try:
-            verified_layer_count = sum(item.status == "verified" for item in get_default_registry().all())
-        except DatasetRegistryError:
-            logger.warning("The homepage could not read verified dataset availability.")
     return safe_render(
         "home.html",
         error=error,
@@ -1801,8 +1794,6 @@ def home():
         update_form=UpdateInterestForm(prefix="updates"),
         update_status=request.args.get("updates", ""),
         submissions_enabled=get_submission_config_status()["configured"],
-        verified_datasets_only=verified_datasets_only,
-        verified_layer_count=verified_layer_count,
     )
 
 
@@ -2320,8 +2311,13 @@ def resources():
 def sources():
     context = source_page_payload()
     try:
+        service = GeospatialEvidenceService(project_root=BASE_DIR)
         context["mapped_dataset_registry"] = [
-            item.model_dump(mode="json") for item in get_default_registry().all()
+            {
+                **item.model_dump(mode="json"),
+                "available": service.publication_decision(item.dataset_id)["publishable"],
+            }
+            for item in service.registry.all()
         ]
     except DatasetRegistryError:
         context["mapped_dataset_registry"] = []
@@ -2743,7 +2739,7 @@ def api_flood_zones():
 @rate_limit(20, 60)
 def api_fault_lines():
     """API endpoint for earthquake fault lines"""
-    source = "USGS and contributing California Geological Survey fault records"
+    source = "USGS Quaternary Fault and Fold Database, California"
     decision, blocked = map_dataset_publication_gate(
         "usgs_cgs_faults_local",
         source,
@@ -2751,7 +2747,7 @@ def api_fault_lines():
     )
     if blocked is not None:
         return jsonify(blocked)
-    data = load_geojson_file("Fault_lines.Geojson")
+    data = load_fault_layer()["data"]
     if not usable_geojson_layer(data):
         return jsonify({
             "type": "FeatureCollection",

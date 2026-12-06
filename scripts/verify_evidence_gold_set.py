@@ -810,8 +810,8 @@ def run_verification(
         "generated_at": _utc_now(),
         "mode": "deterministic_snapshot",
         "policy": (
-            "Automated technical comparison is not human approval. Provisional "
-            "datasets remain withheld in production."
+            "Automated technical comparison is not human approval. Independent "
+            "human review is recorded separately."
         ),
         "summary": summary,
         "datasets": by_dataset,

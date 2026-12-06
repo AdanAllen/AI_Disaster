@@ -80,9 +80,6 @@
                                     <p><strong>What this means</strong>{{ check.what_this_means }}</p>
                                     <p><strong>What this does not mean</strong>{{ check.does_not_mean }}</p>
                                     {% if check.source_summary %}<p><strong>Source summary</strong>{{ check.source_summary }}</p>{% endif %}
-                                    {% if check.provisional %}
-                                    <p><strong>Integration note</strong>The source is official; StayReady's local extraction or integration remains under review.</p>
-                                    {% endif %}
                                     {% if check.limitations %}
                                     <div>
                                         <strong>Limitations</strong>

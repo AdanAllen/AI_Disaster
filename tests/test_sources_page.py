@@ -35,7 +35,7 @@ class SourceRegistryPresentationTests(unittest.TestCase):
     def test_sources_page_explains_dates_and_links_to_official_viewers(self, _supabase):
         html = self.client.get("/sources").get_data(as_text=True)
 
-        self.assertIn("it is not the dataset's", html)
+        self.assertIn("Agencies publish", html)
         self.assertIn("Source link reviewed", html)
         self.assertIn("June 12, 2026", html)
         self.assertIn("https://msc.fema.gov/nfhl", html)

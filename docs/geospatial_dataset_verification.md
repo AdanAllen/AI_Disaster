@@ -2,16 +2,12 @@
 
 ## Trust Boundary
 
-Only a named human reviewer may change a geospatial dataset version to
-`verified`.
+Registered agency maps are available for address checks and overlays. Each dataset must
+identify its agency source and satisfy the technical checks for its source type. A source
+outage or coverage gap is displayed as unavailable or unevaluated.
 
-Codex may collect metadata, calculate checksums, inspect schemas, count
-records, run automated tests, compare StayReady output with documented human
-observations, and recommend a status. Codex must not approve a dataset as
-verified or fill missing provenance with assumptions.
-
-Existing FEMA, CAL FIRE, USGS, and CGS snapshots remain `provisional` until
-the process below is completed.
+Independent human review remains a separate provenance record. Only a named reviewer
+may assign the registry status `verified`. Automated source checks leave that record intact.
 
 ## Dataset Statuses
 

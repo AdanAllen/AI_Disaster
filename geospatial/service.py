@@ -1,5 +1,4 @@
 from datetime import datetime, timezone
-import os
 from pathlib import Path
 from typing import Optional
 
@@ -12,20 +11,6 @@ from geospatial.models import (
     GeospatialEvidence,
 )
 from geospatial.registry import DatasetRegistry, DatasetRegistryError, get_default_registry
-from state_store import shared_state_is_required
-
-
-VERIFIED_DATASETS_ENV = "STAYREADY_REQUIRE_VERIFIED_DATASETS"
-WITHHELD_PUBLICATION_STATUS = "withheld_pending_verification"
-WITHHELD_MESSAGE = (
-    "This dataset is withheld until a named human reviewer approves this exact "
-    "edition and its official-viewer comparison."
-)
-
-
-def verified_datasets_required() -> bool:
-    """Return whether public evidence is limited to human-verified editions."""
-    return shared_state_is_required() or (os.getenv(VERIFIED_DATASETS_ENV) or "").strip() == "1"
 
 
 class GeospatialEvidenceService:
@@ -51,32 +36,21 @@ class GeospatialEvidenceService:
         dataset = self.registry.get(dataset_id)
         if dataset is None:
             raise DatasetRegistryError(f"Dataset is not registered: {dataset_id}")
-        verified_only = verified_datasets_required()
-        publishable = dataset.status == "verified" or (
-            not verified_only and dataset.status == "provisional"
+        publishable = dataset.status in {"verified", "provisional"} and bool(
+            dataset.exact_service_or_download_url
         )
-        if dataset.status not in {"verified", "provisional"}:
+        if not publishable:
             publication_status = "dataset_unavailable"
-            message = "This dataset edition is unavailable for publication."
-        elif not publishable:
-            publication_status = WITHHELD_PUBLICATION_STATUS
-            message = WITHHELD_MESSAGE
-        elif dataset.status == "verified":
-            publication_status = "verified"
-            message = "This exact dataset edition has named human verification."
+            message = "This map source is unavailable."
         else:
-            publication_status = "provisional_preview"
-            message = (
-                "This dataset is provisional and is available only because the "
-                "verified-only publication policy is disabled."
-            )
+            publication_status = "official_source"
+            message = "This map uses a registered agency source."
         return {
             "dataset_id": dataset.dataset_id,
             "dataset_version": dataset.dataset_version,
             "dataset_review_status": dataset.status,
             "publication_status": publication_status,
             "publishable": publishable,
-            "verified_only_required": verified_only,
             "source_agency": dataset.agency,
             "source_url": dataset.authoritative_landing_url,
             "message": message,

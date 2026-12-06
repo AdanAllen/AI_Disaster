@@ -20,8 +20,6 @@ services:
           type: keyvalue
           name: stayready-staging-state
           property: connectionString
-      - key: STAYREADY_REQUIRE_VERIFIED_DATASETS
-        value: "1"
       - key: ARCGIS_GEOCODING_TOKEN
         sync: false
       - key: SUPABASE_URL

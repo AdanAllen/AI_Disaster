@@ -252,9 +252,8 @@ class CGSPublicRenderingTests(unittest.TestCase):
         self.assertIn("Inside a CGS mapped tsunami hazard area.", tsunami)
         for page in (summary, earthquake, tsunami):
             self.assertIn("California Geological Survey", page)
-        self.assertIn("Official source, provisional StayReady integration", summary)
         for page in (earthquake, tsunami):
-            self.assertIn("StayReady integration under review", page)
+            self.assertNotIn("StayReady integration under review", page)
 
     def test_map_has_all_cgs_controls_and_provenance_legends(self):
         page = self.client.get("/map").get_data(as_text=True)
@@ -267,7 +266,7 @@ class CGSPublicRenderingTests(unittest.TestCase):
             self.assertIn(f'id="cgs-{layer_key}-toggle"', page)
             self.assertIn(f'data-cgs-legend="{layer_key}"', page)
         self.assertIn(
-            "California Geological Survey · Official source, provisional StayReady integration",
+            "California Geological Survey · Official agency map",
             page,
         )
         self.assertIn("Open official CGS source", page)

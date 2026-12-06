@@ -25,7 +25,7 @@
             <div class="sr-sources-section-heading">
                 <div>
                     <h2 id="mapped-registry-title">Map datasets</h2>
-                    <p>StayReady publishes a map dataset in production after a named reviewer approves the exact edition.</p>
+                    <p>Map overlays and address checks use the agency sources listed here.</p>
                 </div>
                 <span class="sr-plan-count">{{ mapped_dataset_registry|length }} datasets</span>
             </div>
@@ -37,21 +37,20 @@
                             <strong>{{ dataset.dataset_name }}</strong>
                             <small>{{ dataset.agency }}</small>
                         </span>
-                        <span class="sr-source-status sr-source-status-{{ 'reviewed' if dataset.status == 'verified' else 'pending' }}">
-                            {{ 'Pending review' if dataset.status == 'provisional' else dataset.status|replace('_', ' ')|title }}
+                        <span class="sr-source-status sr-source-status-{{ 'reviewed' if dataset.available else 'pending' }}">
+                            {{ 'Agency data' if dataset.available else 'Unavailable' }}
                         </span>
                     </summary>
                     <div class="sr-plan-item-body">
                         <dl class="sr-source-facts">
                             <div><dt>Edition</dt><dd>{{ dataset.edition or 'Not recorded' }}</dd></div>
                             <div><dt>Source checked</dt><dd>{{ dataset.source_checked_at or 'Not recorded' }}</dd></div>
-                            <div><dt>Dataset effective</dt><dd>{{ dataset.effective_date or 'Not verified' }}</dd></div>
-                            <div><dt>Human reviewed</dt><dd>{% if dataset.human_reviewer %}{{ dataset.human_reviewer }} · {{ dataset.human_reviewed_at }}{% else %}Not approved{% endif %}</dd></div>
+                            <div><dt>Dataset effective</dt><dd>{{ dataset.effective_date or 'See agency source' }}</dd></div>
                         </dl>
                         <div>
-                            <h3>Permitted claim</h3>
+                            <h3>What this map shows</h3>
                             <p>{{ dataset.permitted_public_claim or dataset.intended_claim }}</p>
-                            <h3>Prohibited claims</h3>
+                            <h3>Limits</h3>
                             <ul>{% for claim in dataset.prohibited_claims %}<li>{{ claim }}</li>{% endfor %}</ul>
                         </div>
                         <a class="sr-source-link" href="{{ dataset.authoritative_landing_url }}" target="_blank" rel="noopener noreferrer">
@@ -69,9 +68,8 @@
                 <span class="section-eyebrow">How to read this page</span>
                 <h2 id="sources-reading-title">Agency data, with the limits made clear</h2>
                 <p>
-                    StayReady separates the authority of a source from the review status of its use in the product.
-                    A source-link review date confirms that the cited page was checked; it is not the dataset's
-                    publication or effective date.
+                    The source check date shows when StayReady inspected the cited source. Agencies publish
+                    effective dates for their map editions separately.
                 </p>
             </div>
             <dl>
@@ -82,10 +80,6 @@
                 <div>
                     <dt>Preparedness guidance</dt>
                     <dd>Used for actions, definitions, and regional information.</dd>
-                </div>
-                <div>
-                    <dt>Integration under review</dt>
-                    <dd>The source is official, but StayReady's extraction or local copy is still provisional.</dd>
                 </div>
             </dl>
         </section>

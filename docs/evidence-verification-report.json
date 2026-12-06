@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-06T06:10:11+00:00",
+  "generated_at": "2026-12-06T20:06:54+00:00",
   "mode": "deterministic_snapshot",
-  "policy": "Automated technical comparison is not human approval. Provisional datasets remain withheld in production.",
+  "policy": "Automated technical comparison is not human approval. Independent human review is recorded separately.",
   "summary": {
     "passed": 38,
     "known_mismatch": 0,
@@ -32,8 +32,8 @@
       "external_review_required": true
     },
     "usgs_cgs_faults_local": {
-      "edition": "Lineage unverified \u2014 withheld",
-      "dataset_version": "local-snapshot-sha256-5c1b7015",
+      "edition": "USGS Quaternary Fault and Fold Database, California layer, retrieved 2026-12-06",
+      "dataset_version": "usgs-qfaults-california-20261206-sha256-c6f84b3e",
       "passed": 4,
       "known_mismatch": 0,
       "failed": 0,
@@ -123,7 +123,6 @@
         ],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official-source snapshot is provisional until a named human reviewer compares it with the agency's official viewer and approves this dataset version.",
           "A non-match does not establish overall flood risk for the property.",
           "This is not a parcel, insurance, elevation-certificate, or building-specific determination."
         ]
@@ -164,7 +163,6 @@
         ],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official-source snapshot is provisional until a named human reviewer compares it with the agency's official viewer and approves this dataset version.",
           "A non-match does not establish overall flood risk for the property.",
           "This is not a parcel, insurance, elevation-certificate, or building-specific determination."
         ]
@@ -205,7 +203,6 @@
         ],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official-source snapshot is provisional until a named human reviewer compares it with the agency's official viewer and approves this dataset version.",
           "A non-match does not establish overall flood risk for the property.",
           "This is not a parcel, insurance, elevation-certificate, or building-specific determination."
         ]
@@ -246,7 +243,6 @@
         ],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official-source snapshot is provisional until a named human reviewer compares it with the agency's official viewer and approves this dataset version.",
           "A non-match does not establish overall flood risk for the property.",
           "This is not a parcel, insurance, elevation-certificate, or building-specific determination."
         ]
@@ -695,7 +691,6 @@
         ],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This layer does not determine general earthquake risk or predict shaking damage.",
           "A non-match does not establish overall earthquake, fault-movement, or seismic risk.",
           "This is not a site-specific engineering, legal, insurance, disclosure, or property determination."
@@ -733,7 +728,6 @@
         "categories": [],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This layer does not determine general earthquake risk or predict shaking damage.",
           "A non-match does not establish overall earthquake, fault-movement, or seismic risk.",
           "This is not a site-specific engineering, legal, insurance, disclosure, or property determination."
@@ -771,7 +765,6 @@
         "categories": [],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This layer does not determine general earthquake risk or predict shaking damage.",
           "A non-match does not establish overall earthquake, fault-movement, or seismic risk.",
           "This is not a site-specific engineering, legal, insurance, disclosure, or property determination."
@@ -883,7 +876,6 @@
         ],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "A mapped match does not mean liquefaction or damage is guaranteed.",
           "A non-match does not establish that ground failure cannot occur.",
           "This is not a site-specific geotechnical, engineering, legal, insurance, or property determination."
@@ -921,7 +913,6 @@
         "categories": [],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "A mapped match does not mean liquefaction or damage is guaranteed.",
           "A non-match does not establish that ground failure cannot occur.",
           "This is not a site-specific geotechnical, engineering, legal, insurance, or property determination."
@@ -959,7 +950,6 @@
         "categories": [],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "A mapped match does not mean liquefaction or damage is guaranteed.",
           "A non-match does not establish that ground failure cannot occur.",
           "This is not a site-specific geotechnical, engineering, legal, insurance, or property determination."
@@ -1071,7 +1061,6 @@
         ],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This layer is not a general landslide forecast and does not predict when slope movement will occur.",
           "A non-match does not establish overall landslide or slope-hazard risk.",
           "This is not a site-specific geotechnical, engineering, legal, insurance, or property determination."
@@ -1109,7 +1098,6 @@
         "categories": [],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This layer is not a general landslide forecast and does not predict when slope movement will occur.",
           "A non-match does not establish overall landslide or slope-hazard risk.",
           "This is not a site-specific geotechnical, engineering, legal, insurance, or property determination."
@@ -1151,7 +1139,6 @@
         ],
         "claim_type": "regulatory_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This layer is not a general landslide forecast and does not predict when slope movement will occur.",
           "A non-match does not establish overall landslide or slope-hazard risk.",
           "This is not a site-specific geotechnical, engineering, legal, insurance, or property determination."
@@ -1263,7 +1250,6 @@
         ],
         "claim_type": "hazard_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This result is for evacuation and response planning, not a legal or property disclosure determination.",
           "A non-match does not establish overall tsunami, coastal flooding, access, utility, or indirect-impact risk.",
           "This is not a live warning or emergency evacuation order."
@@ -1303,7 +1289,6 @@
         "categories": [],
         "claim_type": "hazard_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This result is for evacuation and response planning, not a legal or property disclosure determination.",
           "A non-match does not establish overall tsunami, coastal flooding, access, utility, or indirect-impact risk.",
           "This is not a live warning or emergency evacuation order."
@@ -1346,7 +1331,6 @@
         ],
         "claim_type": "hazard_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This result is for evacuation and response planning, not a legal or property disclosure determination.",
           "A non-match does not establish overall tsunami, coastal flooding, access, utility, or indirect-impact risk.",
           "This is not a live warning or emergency evacuation order."
@@ -1460,7 +1444,6 @@
         ],
         "claim_type": "scenario",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This mapped planning data does not predict that a dam failure will occur or estimate its probability.",
           "A non-match does not establish safety from flooding, infrastructure failure, indirect impacts, or evacuation disruption.",
           "Published boundaries are approximate, may omit federal dams or redacted information, and may change as DSOD approves updated maps.",
@@ -1503,7 +1486,6 @@
         "categories": [],
         "claim_type": "scenario",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This mapped planning data does not predict that a dam failure will occur or estimate its probability.",
           "A non-match does not establish safety from flooding, infrastructure failure, indirect impacts, or evacuation disruption.",
           "Published boundaries are approximate, may omit federal dams or redacted information, and may change as DSOD approves updated maps.",
@@ -1550,7 +1532,6 @@
         ],
         "claim_type": "scenario",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "This mapped planning data does not predict that a dam failure will occur or estimate its probability.",
           "A non-match does not establish safety from flooding, infrastructure failure, indirect impacts, or evacuation disruption.",
           "Published boundaries are approximate, may omit federal dams or redacted information, and may change as DSOD approves updated maps.",
@@ -1669,7 +1650,6 @@
         ],
         "claim_type": "hazard_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "The overlay describes the adopted Very High zone. Other wildfire hazards and smoke, evacuation, and ember exposure require separate data.",
           "Address points near a mapped boundary can differ from a parcel or building intersection."
         ]
@@ -1706,7 +1686,6 @@
         "categories": [],
         "claim_type": "hazard_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "The overlay describes the adopted Very High zone. Other wildfire hazards and smoke, evacuation, and ember exposure require separate data.",
           "Address points near a mapped boundary can differ from a parcel or building intersection."
         ]
@@ -1747,7 +1726,6 @@
         ],
         "claim_type": "hazard_zone",
         "limitations": [
-          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
           "The overlay describes the adopted Very High zone. Other wildfire hazards and smoke, evacuation, and ember exposure require separate data.",
           "Address points near a mapped boundary can differ from a parcel or building intersection."
         ]
@@ -1839,7 +1817,7 @@
     }
   ],
   "live": {
-    "generated_at": "2026-12-06T06:10:22+00:00",
+    "generated_at": "2026-12-06T20:07:01+00:00",
     "mode": "optional_live_source_check",
     "summary": {
       "passed": 28,

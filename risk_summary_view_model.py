@@ -9,7 +9,6 @@ from typing import Dict, Iterable, List, Optional
 
 from county_location_service import is_oakland_city_hall_address
 from geospatial.registry import DatasetRegistryError, get_default_registry
-from geospatial.service import WITHHELD_MESSAGE
 from hazard_priority import reviewed_subarea_context_for_hazard
 from source_registry import (
     get_local_plan_for_city,
@@ -406,9 +405,7 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
         limits = record.get("limitations") or details.get("limitations") or []
         evidence_status = record.get("evidence_status") or details.get("evidence_status")
         display_state = status
-        if WITHHELD_MESSAGE in limits:
-            display_state = "withheld"
-        elif evidence_status == "not_covered":
+        if evidence_status == "not_covered":
             display_state = "outside_coverage"
         review_status = (
             record.get("public_claim_status")
@@ -423,7 +420,6 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
             "url": record.get("source_url") or "",
         }
         finding = {
-            "withheld": "This map edition is awaiting StayReady’s source review.",
             "outside_coverage": "This edition does not cover the selected location.",
         }.get(display_state) or _evidence_finding(record, status)
         fema_zone_returned = (
@@ -443,7 +439,6 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
                 "checked_no_match": "Checked, no mapped match found",
                 "data_unavailable": "Data unavailable",
                 "not_checked": "Not checked",
-                "withheld": "Source review required",
                 "outside_coverage": "Outside source coverage",
             }[display_state],
             "finding": finding,
@@ -451,7 +446,6 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
             "claim_type": claim_type,
             "source_agency": record.get("source_agency") or "",
             "source_url": record.get("source_url") or "",
-            "viewer_url": _agency_viewer_url(dataset_id) if display_state == "withheld" else "",
             "checked_at": checked_at,
             "fema_zone_returned": fema_zone_returned,
             "review_status": review_status,
@@ -540,21 +534,16 @@ def _address_evidence(hazard: Dict, location_context: Dict) -> Dict:
     display_outcome = outcome
     if records and outcome in {"data_unavailable", "not_checked", "not_applicable"}:
         states = {item["display_state"] for item in records}
-        if states == {"withheld"}:
-            display_outcome = "withheld"
-            labels[display_outcome] = "Address check unavailable"
-            explanations[display_outcome] = "An address finding is unavailable while these map editions await source review."
-        elif states == {"outside_coverage"}:
+        if states == {"outside_coverage"}:
             display_outcome = "outside_coverage"
             labels[display_outcome] = "Outside source coverage"
             explanations[display_outcome] = "The available maps do not cover this point. This hazard was not evaluated."
     band = (
         hazard.get("address_hazard_band")
-        if address_mode and hazard.get("public_claim_status") == "official_verified"
-        and outcome in {"mapped_match", "checked_no_match"} else None
+        if address_mode and outcome in {"mapped_match", "checked_no_match"} else None
     )
     has_fema_category = hazard_id == "flood" and any(item["fema_zone_returned"] for item in primary_records)
-    if address_mode and not finding_labels and display_outcome in {"withheld", "not_checked", "data_unavailable"}:
+    if address_mode and not finding_labels and display_outcome in {"not_checked", "data_unavailable"}:
         explanations[display_outcome] = ADDRESS_UNAVAILABLE_FINDINGS.get(
             hazard_id.replace("_", "-"), explanations[display_outcome],
         )
@@ -722,7 +711,6 @@ def build_canonical_risk_summary(location_context: Dict, hazards: List[Dict], ha
     check_records = list(unique_checks.values())
     unavailable_count = sum(item.get("status") == "data_unavailable" for item in check_records)
     completed_count = sum(item.get("status") in {"mapped_match", "checked_no_match", "proximity_context"} for item in check_records)
-    all_map_sources_withheld = bool(check_records) and all(item["display_state"] == "withheld" for item in check_records)
     if address_mode:
         normalized.sort(key=lambda item: item["hazard_id"].replace("_", "-") not in ADDRESS_MAP_GUIDES)
     plan_city = "Unincorporated Alameda County" if location_context.get("is_unincorporated") else location_context.get("city")
@@ -743,10 +731,7 @@ def build_canonical_risk_summary(location_context: Dict, hazards: List[Dict], ha
             ),
             "completed_check_count": completed_count,
             "unavailable_check_count": unavailable_count,
-            "all_map_sources_withheld": all_map_sources_withheld,
             "status_label": (
-                "Address findings unavailable"
-                if all_map_sources_withheld else
                 "Some source checks unavailable"
                 if unavailable_count else
                 "Address-level checks returned"

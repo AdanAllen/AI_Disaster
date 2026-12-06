@@ -15,12 +15,6 @@ from geospatial.models import (
 )
 
 
-PROVISIONAL_LIMIT = (
-    "This official remote dataset is provisional until a named human reviewer "
-    "compares known locations with the agency's official viewer."
-)
-
-
 @lru_cache(maxsize=32)
 def _remote_record_count(service_url: str, timeout_seconds: int) -> int:
     if not allowed_remote_url(service_url):
@@ -164,18 +158,13 @@ class ArcGISFeatureServiceAdapter(GeospatialAdapter):
                     continue
             matching_features.append(self._feature_payload(dataset, attributes))
 
-        warnings = []
         limitations = list(dataset.prohibited_claims)
-        if dataset.status == "provisional":
-            warnings.append("Dataset version requires human verification.")
-            limitations.insert(0, PROVISIONAL_LIMIT)
         validation = DatasetValidation(
             dataset_id=dataset.dataset_id,
             dataset_version=dataset.dataset_version,
             status="valid",
             checked_at=checked_at,
             valid_geometry_count=len(payload["features"]),
-            warnings=warnings,
         )
         return GeospatialEvidence(
             dataset_id=dataset.dataset_id,

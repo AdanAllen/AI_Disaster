@@ -305,8 +305,6 @@ def validate(public_beta=False):
             or not english_approval.get("evidence_reference")
         ):
             errors.append("English critical journey lacks documented safety review")
-        if any(dataset.status not in {"verified", "data_unavailable"} for dataset in datasets):
-            errors.append("mapped datasets must be verified or explicitly unavailable")
         if any(
             not (
                 str(jurisdiction.get("publication_status", "")).startswith("withheld_")

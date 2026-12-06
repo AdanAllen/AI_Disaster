@@ -80,9 +80,6 @@
                 <p>Broad ZIP fallback context only. Enter a street address to check available layers at a point.</p>
             </div>
             {% else %}
-            {% if quality.all_map_sources_withheld %}
-            <p class="sr-address-check-note">Address-level findings are unavailable while the map editions await source review. The local planning findings below describe the wider area.</p>
-            {% endif %}
             <div class="sr-hazard-evidence-list">
             {% for hazard in summary_hazards[:5] %}
                 {% set band = hazard.address_evidence.hazard_band %}
@@ -125,11 +122,9 @@
                                 <div><span class="sr-evidence-status is-{{ record.display_state | default(record.status) }}">{{ record.status_label }}</span><span class="sr-scope-label">{{ record.geographic_scope }}</span></div>
                                 <h4>{{ record.dataset_name }}</h4>
                                 <p>{{ record.finding }}</p>
-                                <small>{{ record.source_agency or "Official public source" }} · {% if record.review_status == "official_provisional" %}Official source, provisional StayReady integration{% else %}{{ record.review_status | replace('_', ' ') | title }}{% endif %}{% if record.checked_at %} · checked {{ record.checked_at[:10] }}{% endif %}</small>
+                                <small>{{ record.source_agency or "Official public source" }}{% if record.checked_at %} · checked {{ record.checked_at[:10] }}{% endif %}</small>
                                 {% if record.limitations %}<p class="sr-record-limit">{{ record.limitations[0] }}</p>{% endif %}
-                                {% if record.viewer_url %}
-                                <a href="{{ record.viewer_url }}" target="_blank" rel="noopener noreferrer">View agency map</a>
-                                {% elif record.source_url %}
+                                {% if record.source_url %}
                                 <a href="{{ record.source_url }}" target="_blank" rel="noopener noreferrer">Open official source</a>
                                 {% endif %}
                             </section>

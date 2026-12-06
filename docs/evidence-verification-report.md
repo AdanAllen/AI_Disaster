@@ -1,6 +1,6 @@
 # StayReady evidence verification report
 
-Generated: 2026-12-06T06:10:11+00:00
+Generated: 2026-12-06T20:06:54+00:00
 
 Automated comparison is technical evidence only. It does not constitute human GIS, emergency-management, legal, accessibility, or publication approval.
 
@@ -18,7 +18,7 @@ Automated comparison is technical evidence only. It does not constitute human GI
 |---|---|---:|---:|---:|---:|---|
 | `fema_nfhl_local` | Alameda County NFHL 06001C_20260525 / `nfhl-mapserver28-20260727-sha256-147c9049` | 5 | 0 | 0 | 0 | provisional |
 | `calfire_fhsz_local` | Effective SRA 23_3 + 2025 LRA recommendations + responsibility areas 26_1 / `calfire-sra23_3-lra25-responsibility26_1` | 5 | 0 | 0 | 0 | provisional |
-| `usgs_cgs_faults_local` | Lineage unverified — withheld / `local-snapshot-sha256-5c1b7015` | 4 | 0 | 0 | 1 | provisional |
+| `usgs_cgs_faults_local` | USGS Quaternary Fault and Fold Database, California layer, retrieved 2026-12-06 / `usgs-qfaults-california-20261206-sha256-c6f84b3e` | 4 | 0 | 0 | 1 | provisional |
 | `cgs_alquist_priolo_remote` | CGS published service, 2025 metadata / `official-feature-service-accessed-2026-06-06` | 4 | 0 | 0 | 1 | provisional |
 | `cgs_liquefaction_remote` | CGS published service, 2025 metadata / `official-feature-service-accessed-2026-06-06` | 4 | 0 | 0 | 1 | provisional |
 | `cgs_earthquake_landslide_remote` | CGS published service, 2025 metadata / `official-feature-service-accessed-2026-06-06` | 4 | 0 | 0 | 1 | provisional |

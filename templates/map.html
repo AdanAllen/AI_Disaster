@@ -147,7 +147,7 @@
             return;
         }
 
-        if (['empty', 'unavailable', 'withheld'].includes(layerRequestState[layerType])) {
+        if (['empty', 'unavailable'].includes(layerRequestState[layerType])) {
             // A resident can explicitly retry a previously empty or failed layer.
             layerRequestState[layerType] = 'idle';
         }
@@ -202,7 +202,7 @@
                 detail.className = 'sr-layer-state';
                 toggle.appendChild(detail);
             }
-            const labels = {loading: 'Loading…', loaded: 'Visible', hidden: 'Hidden', empty: 'No features in this view', unavailable: 'Unavailable · retry', withheld: 'Pending review'};
+            const labels = {loading: 'Loading…', loaded: 'Visible', hidden: 'Hidden', empty: 'No features in this view', unavailable: 'Unavailable · retry'};
             detail.textContent = labels[state] || 'Not opened';
             toggle.title = message || '';
 
@@ -214,7 +214,6 @@
             loaded: `${layerLabels[layerType]} loaded.`,
             hidden: `${layerLabels[layerType]} hidden. Select it again to show the cached layer.`,
             empty: `${layerLabels[layerType]}: no data shown for this address or map area.`,
-            withheld: `${layerLabels[layerType]} is pending review.`,
             unavailable: `${layerLabels[layerType]} is temporarily unavailable. Other map layers are still available.`
         };
         if (status) {
@@ -223,7 +222,7 @@
         updateVisibleLegend();
         const clearButton = document.getElementById('map-clear-layers');
         if (clearButton) clearButton.disabled = Object.values(layerRequestState).includes('loading');
-        if (['empty', 'unavailable', 'withheld'].includes(state) && window.trackStayReadyEvent) {
+        if (['empty', 'unavailable'].includes(state) && window.trackStayReadyEvent) {
             window.trackStayReadyEvent('data_unavailable_shown', {
                 page: 'map',
                 layer: layerType,
@@ -270,11 +269,6 @@
         }
     }
 
-    function showWithheldLayer(layerType, data) {
-        if (data.publication_status !== 'withheld_pending_verification') return false;
-        finishLayerLoad(layerType, 'withheld', data.message);
-        return true;
-    }
 
     function loadCGSLayer(layerKey) {
         const layerType = `cgs-${layerKey}`;
@@ -285,7 +279,6 @@
         setLoadingState(layerType, true);
         fetchMapLayer(`/api/cgs-map-layer/${layerKey}`)
             .then(data => {
-                if (showWithheldLayer(layerType, data)) return;
                 if (['data_unavailable', 'not_checked'].includes(data.data_status)) {
                     finishLayerLoad(layerType, 'unavailable', data.message || cgsUnavailableFallback);
                     return;
@@ -307,7 +300,7 @@
                         const popup = `
                             <strong>${escapeHTML(data.source || 'California Geological Survey')}</strong><br>
                             ${escapeHTML(data.source_summary || 'Official mapped-zone context.')}<br>
-                            <small>Official source, provisional StayReady integration. This overlay is informational and is not a site-specific engineering, legal, insurance, evacuation, or emergency determination.</small>
+                            <small>California Department of Conservation, California Geological Survey. This overlay is informational and is not a site-specific engineering, legal, insurance, evacuation, or emergency determination.</small>
                         `;
                         layer.bindPopup(popup);
                     }
@@ -322,7 +315,6 @@
         const layerType = 'dam-inundation';
         fetchMapLayer('/api/dam-inundation-layer')
             .then(data => {
-                if (showWithheldLayer(layerType, data)) return;
                 if (['data_unavailable', 'not_checked'].includes(data.data_status)) {
                     finishLayerLoad(layerType, 'unavailable', data.message);
                     return;
@@ -367,7 +359,6 @@
         });
         fetchMapLayer(`/api/wildfire-zones?${params.toString()}`)
             .then(data => {
-                if (showWithheldLayer('wildfire', data)) return;
                 if (data.error || ['unavailable', 'data_unavailable', 'not_checked'].includes(data.data_status)) {
                     finishLayerLoad('wildfire', 'unavailable', data.message || 'Wildfire Zones are temporarily unavailable. Other map layers are still available.');
                     return;
@@ -417,7 +408,6 @@
         });
         fetchMapLayer(`/api/flood-zones?${params.toString()}`)
             .then(data => {
-                if (showWithheldLayer('flood', data)) return;
                 if (data.error || ['unavailable', 'data_unavailable', 'not_checked'].includes(data.data_status)) {
                     finishLayerLoad('flood', 'unavailable', data.message || 'FEMA flood visual overlay is temporarily unavailable. The map is still usable.');
                     showFloodOverlayWarning(data.message);
@@ -482,7 +472,6 @@
     function loadFaultLines() {
         fetchMapLayer('/api/fault-lines')
             .then(data => {
-                if (showWithheldLayer('earthquake', data)) return;
                 if (data.error || ['unavailable', 'data_unavailable', 'not_checked'].includes(data.data_status)) {
                     finishLayerLoad('earthquake', 'unavailable', data.message || 'Fault Lines are temporarily unavailable. Other map layers are still available.');
                     return;

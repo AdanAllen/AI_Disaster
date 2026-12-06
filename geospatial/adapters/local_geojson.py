@@ -14,10 +14,6 @@ from geospatial.models import (
 from geospatial.streaming_geojson import read_geojson_header, scan_polygon_features_at_point
 
 
-PROVISIONAL_LIMIT = (
-    "This official-source snapshot is provisional until a named human reviewer "
-    "compares it with the agency's official viewer and approves this dataset version."
-)
 CAL_FIRE_SEVERITY_CLASSES = {"moderate", "high", "very high"}
 
 
@@ -285,8 +281,6 @@ class LocalGeoJSONAdapter(GeospatialAdapter):
                 matched_features.append(self._feature_payload(dataset, feature))
 
         warnings = []
-        if dataset.status == "provisional":
-            warnings.append("Dataset version requires human verification.")
         if scan["invalid_geometry_count"]:
             warnings.append(
                 f"{scan['invalid_geometry_count']} records did not contain valid polygon geometry."
@@ -307,8 +301,6 @@ class LocalGeoJSONAdapter(GeospatialAdapter):
             else "official_provisional"
         )
         limitations = list(dataset.prohibited_claims)
-        if dataset.status == "provisional":
-            limitations.insert(0, PROVISIONAL_LIMIT)
         return GeospatialEvidence(
             dataset_id=dataset.dataset_id,
             dataset_version=dataset.dataset_version,

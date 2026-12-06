@@ -4,7 +4,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import hazard_priority
-from geospatial.service import WITHHELD_MESSAGE
 from risk_summary_view_model import build_canonical_risk_summary
 
 
@@ -319,9 +318,9 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
         self.assertIn(".sr-hazard-evidence-grid", css)
         self.assertIn("grid-template-columns: 1fr;", css)
 
-    def test_unpublished_and_outside_coverage_have_distinct_display_states(self):
+    def test_unavailable_and_outside_coverage_have_distinct_display_states(self):
         for status, limitations, display in (
-            ("not_checked", [WITHHELD_MESSAGE], "withheld"),
+            ("data_unavailable", ["The official source did not respond."], "data_unavailable"),
             ("not_covered", ["The location is outside the dataset boundary."], "outside_coverage"),
         ):
             with self.subTest(status=status):
@@ -329,7 +328,7 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
                 record.update({
                     "dataset_id": "fema_nfhl_local",
                     "evidence_status": status,
-                    "status": "not_checked",
+                    "status": status,
                     "limitations": limitations,
                 })
                 model = build_canonical_risk_summary(
@@ -342,9 +341,6 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
                 self.assertEqual(address["records"][0]["display_state"], display)
                 self.assertFalse(address["mapped_matches"])
                 self.assertFalse(address["nonmatches"])
-                self.assertEqual(model["result_quality"]["all_map_sources_withheld"], display == "withheld")
-                expected_viewer = "https://msc.fema.gov/portal/home" if display == "withheld" else ""
-                self.assertEqual(address["records"][0]["viewer_url"], expected_viewer)
 
 
 if __name__ == "__main__":

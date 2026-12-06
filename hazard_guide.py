@@ -134,7 +134,7 @@ def _source_status(source: Dict) -> str:
     if source.get("review_status") == "reviewed" and source.get("confidence") == "source_backed":
         return "Reviewed official guidance"
     if source.get("review_status") in {"reviewed", "draft_reviewed"}:
-        return "Official source; StayReady integration under review"
+        return "Official agency data"
     return "Source review in progress"
 
 
