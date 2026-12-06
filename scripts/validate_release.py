@@ -159,8 +159,9 @@ def validate(public_beta=False):
 
     fixtures = load_json("data/geospatial/evidence_gold_set_fixtures.json")
     fixture_cases = fixtures.get("cases", [])
-    if len(fixture_cases) != len(datasets) * len(required_case_types):
-        errors.append("mapped-evidence gold set must contain exactly 40 cases")
+    required_count = len(datasets) * len(required_case_types)
+    if len(fixture_cases) != required_count:
+        errors.append(f"mapped-evidence gold set must contain exactly {required_count} cases")
     for dataset in datasets:
         case_types = {
             case["test_case_type"]
@@ -176,8 +177,8 @@ def validate(public_beta=False):
 
     evidence_report = load_json("docs/evidence-verification-report.json")
     report_summary = evidence_report.get("summary", {})
-    if report_summary.get("failed") != 0 or report_summary.get("total") != 40:
-        errors.append("deterministic mapped-evidence report is not green for all 40 cases")
+    if report_summary.get("failed") != 0 or report_summary.get("total") != required_count:
+        errors.append(f"deterministic mapped-evidence report is not green for all {required_count} cases")
 
     plan_registry = load_json("data/lhmp/plan_registry.json")
     if len(plan_registry) != 15:

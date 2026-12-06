@@ -24,7 +24,7 @@
       "scope": "Oakland · Flooding",
       "title": "Heavy rain can overwhelm Oakland’s storm drains",
       "finding": "Oakland Public Works reports that heavy rain can overwhelm parts of the storm-drain system. The city investigated localized flooding in Columbia Gardens and Brookfield Village.",
-      "limit": "Street flooding and FEMA flood-zone designations answer different questions. Check the official maps for the location you want to assess.",
+      "limit": "Street drainage can cause flooding beyond FEMA’s mapped floodplains.",
       "source": "City of Oakland Storm Drainage Master Plan",
       "url": "https://www.oaklandca.gov/Community/Community-Development/Sustainability-Environment/Creeks-Watershed-and-Stormwater/Storm-Drainage-Master-Plan"
     },
@@ -32,7 +32,7 @@
       "scope": "Oakland · Wildfire history",
       "title": "The 1991 Oakland Hills Fire burned 1,520 acres",
       "finding": "The City of Oakland records that the 1991 Oakland Hills Fire destroyed thousands of homes. It identifies the wildland–urban interface as the area most exposed to wildfire and says windborne embers can also affect other neighborhoods.",
-      "limit": "This history and citywide guidance describe local wildfire impacts. Use the official fire severity map to check a specific point.",
+      "limit": "The history describes the spread and impacts of one fire in Oakland.",
       "source": "City of Oakland wildfire guidance",
       "url": "https://www.oaklandca.gov/Public-Safety-Streets/Fire/EMSD/Ready-Oakland/Stay-Informed/Wildfires"
     }

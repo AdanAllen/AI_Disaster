@@ -6,7 +6,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from datetime import date
+from datetime import date, datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -16,7 +16,7 @@ from shapely.ops import nearest_points
 
 from action_library_service import select_actions
 from dam_inundation import check_dam_inundation
-from geospatial.address_ratings import calfire_sra_band, fema_flood_band
+from geospatial.address_ratings import calfire_sra_band, fema_flood_band, wildfire_severity_band
 from geospatial.registry import DatasetRegistryError, get_default_registry
 from geospatial.service import GeospatialEvidenceService, verified_datasets_required
 from geospatial.streaming_geojson import scan_polygon_features_at_point
@@ -25,6 +25,7 @@ from source_registry import get_city_chunks, get_local_plan_for_city, get_reside
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+OAKLAND_WILDFIRE_DATASET = "oakland_fhsz_lra_remote"
 
 CGS_DATASETS = {
     "cgs_alquist_priolo_remote": {
@@ -712,6 +713,53 @@ def check_wildfire_layer(lat: Optional[float], lon: Optional[float]) -> Dict:
     }
 
 
+def check_oakland_wildfire_layer(lat: float, lon: float, *, service=None) -> Dict:
+    """Check the adopted Very High overlay after the County resolves Oakland."""
+    service = service or GeospatialEvidenceService(project_root=BASE_DIR)
+    try:
+        evidence = service.check_point(OAKLAND_WILDFIRE_DATASET, lat, lon)
+    except (DatasetRegistryError, TypeError, ValueError):
+        return _unavailable_result()
+
+    payload = evidence.model_dump(mode="json")
+    if evidence.evidence_status != "checked":
+        result = _unavailable_result()
+        result["data_status"] = "data_unavailable" if evidence.evidence_status == "data_unavailable" else "not_checked"
+        result["geospatial_evidence"] = payload
+        result["message"] = evidence.limitations[0] if evidence.limitations else ""
+        return result
+
+    layers = []
+    for feature in evidence.matched_features:
+        attributes = feature.get("attributes") or {}
+        severity = str(attributes.get("HAZ_CLASS") or "").strip().title()
+        if severity != "Very High":
+            result = _unavailable_result()
+            result["geospatial_evidence"] = {
+                **payload,
+                "evidence_status": "data_unavailable",
+                "limitations": ["The city service returned an unrecognized severity category.", *evidence.limitations],
+            }
+            return result
+        layers.append({
+            "layer_id": OAKLAND_WILDFIRE_DATASET,
+            "name": "Oakland’s adopted Very High Fire Hazard Severity Zone",
+            "hazard_class": severity,
+        })
+    return {
+        "checked": True,
+        "inside": bool(layers),
+        "data_status": "checked" if layers else "not_in_layer",
+        "applicability_status": "oakland_adopted",
+        "layers": layers,
+        "geospatial_evidence": payload,
+        "address_hazard_band": (
+            wildfire_severity_band(layers, evidence.provenance.edition, "Oakland Fire Hazard Severity Zone")
+            if evidence.public_claim_status == "official_verified" else None
+        ),
+    }
+
+
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     radius_km = 6371.0088
     lat1_rad, lon1_rad = math.radians(lat1), math.radians(lon1)
@@ -737,6 +785,7 @@ def check_fault_layer(lat: Optional[float], lon: Optional[float], threshold_km: 
     if publication_result is not None:
         return publication_result
 
+    dataset = get_default_registry().get("usgs_cgs_faults_local")
     point = Point(float(lon), float(lat))
     loaded = load_geojson("Fault_lines.Geojson")
     if not loaded["available"]:
@@ -785,6 +834,8 @@ def check_fault_layer(lat: Optional[float], lon: Optional[float], threshold_km: 
         "near": near,
         "layers": [nearest] if near and nearest else [],
         "nearest_layer": nearest,
+        "public_claim_status": "official_verified" if dataset.status == "verified" else "official_provisional",
+        "checked_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -981,15 +1032,21 @@ def _prune_location_check_cache(now: float, *, reserve_slot: bool = False) -> No
         _LOCATION_CHECK_CACHE.pop(oldest_key, None)
 
 
-def _collect_location_checks(lat: float, lon: float, zip_code: Optional[str] = None) -> Dict:
+def _collect_location_checks(
+    lat: float, lon: float, zip_code: Optional[str] = None, *, incorporated_jurisdiction: str = "",
+) -> Dict:
     # Preserve the exact point across zone boundaries. The short-lived cache
     # holds coordinates in process memory and never uses the street address.
+    wildfire_lookup = (
+        check_oakland_wildfire_layer if incorporated_jurisdiction.strip().casefold() == "oakland"
+        else check_wildfire_layer
+    )
     cache_key = (
         float(lat),
         float(lon),
         str(zip_code or ""),
         id(check_flood_layer),
-        id(check_wildfire_layer),
+        id(wildfire_lookup),
         id(check_fault_layer),
         id(check_cgs_layers),
         id(check_dam_inundation),
@@ -1004,7 +1061,7 @@ def _collect_location_checks(lat: float, lon: float, zip_code: Optional[str] = N
 
     with ThreadPoolExecutor(max_workers=6) as executor:
         flood_future = executor.submit(check_flood_layer, lat, lon, zip_code)
-        wildfire_future = executor.submit(check_wildfire_layer, lat, lon)
+        wildfire_future = executor.submit(wildfire_lookup, lat, lon)
         fault_future = executor.submit(check_fault_layer, lat, lon)
         earthquake_cgs_future = executor.submit(
             check_cgs_layers,
@@ -1207,6 +1264,7 @@ def _build_normalized_evidence(result: HazardResult) -> List[Dict]:
                 "matched_layers": result.matched_layers,
                 "public_claim_status": evidence.get("public_claim_status", ""),
                 "evidence_status": evidence.get("evidence_status"),
+                "checked_at": evidence.get("checked_at"),
                 "limitations": evidence.get("limitations") or [],
             },
         ))
@@ -1717,7 +1775,9 @@ def _wildfire_address_result(hazard: Dict, location_result, wildfire_check: Dict
     layers = wildfire_check.get("layers") or []
     hazard_layers = [layer for layer in layers if _fire_layer_is_hazard_zone(layer)]
     inside = bool(hazard_layers)
-    local_map_needed = wildfire_check.get("applicability_status") == "lra_recommendation_only"
+    applicability = wildfire_check.get("applicability_status")
+    local_map_needed = applicability == "lra_recommendation_only"
+    oakland_adopted = applicability == "oakland_adopted"
     hazard_class = (hazard_layers[0].get("hazard_class", "") if hazard_layers else "").lower()
     exposure = "high" if "very high" in hazard_class or "high" in hazard_class else "medium" if inside else "unknown"
     specialized_guidance = _specialized_guidance(location_result, hazard_type, user_context)
@@ -1725,7 +1785,7 @@ def _wildfire_address_result(hazard: Dict, location_result, wildfire_check: Dict
     limitations = [
         "Fire hazard zones do not capture all wildfire smoke, evacuation, power shutoff, or ember exposure.",
     ]
-    if not inside and not local_map_needed:
+    if not inside and not local_map_needed and not oakland_adopted:
         limitations.append(
             "No matching moderate, high, or very-high Fire Hazard Severity Zone exposure was found for the point in the checked snapshot. "
             "This does not establish overall wildfire, smoke, ember, evacuation, or regional fire-impact risk."
@@ -1760,8 +1820,12 @@ def _wildfire_address_result(hazard: Dict, location_result, wildfire_check: Dict
         confidence="mixed_support",
         review_status="draft_reviewed",
         why_shown=(
-            "The applicable wildfire designation comes from the local jurisdiction. Open its map to check this location."
+            "The locally adopted wildfire designation was unavailable for this point."
             if local_map_needed else
+            "The address point intersects Oakland’s adopted Very High Fire Hazard Severity Zone."
+            if oakland_adopted and inside else
+            "The address point is outside Oakland’s checked Very High Fire Hazard Severity Zone."
+            if oakland_adopted else
             f"Wildfire is shown because the saved address point was checked against the effective CAL FIRE map{zone_text}."
             if inside else
             f"Wildfire is shown because no matching moderate, high, or very-high Fire Hazard Severity Zone exposure was found for the address point in StayReady's provisional local CAL FIRE snapshot. This is informational, not a safety determination.{context_text}"
@@ -1797,12 +1861,17 @@ def _earthquake_address_result(hazard: Dict, location_result, fault_check: Dict,
     proximity_evidence = []
     if nearest:
         distance_km = nearest.get("distance_km")
-        distance_miles = round(float(distance_km) * 0.621371, 1) if distance_km is not None else None
-        distance_text = (
-            f"Approximately {distance_miles:g} miles from {nearest.get('name') or 'the nearest loaded mapped fault trace'}."
-            if distance_miles is not None
-            else "Distance to the nearest loaded mapped fault trace was not available."
-        )
+        fault_name = nearest.get("name") or "the nearest mapped fault trace"
+        if distance_km is None:
+            distance_text = ""
+        elif distance_km < 0.02:
+            distance_text = f"The address point is within about 65 feet of the mapped trace of {fault_name}."
+        elif distance_km < 0.2:
+            distance_feet = round(distance_km * 3280.84, -1)
+            distance_text = f"The nearest mapped fault trace is {fault_name}, about {distance_feet:g} feet away."
+        else:
+            distance_miles = distance_km * 0.621371
+            distance_text = f"The nearest mapped fault trace is {fault_name}, about {distance_miles:.1f} miles away."
         proximity_evidence.append({
             "dataset_id": "usgs_cgs_faults_local",
             "dataset_name": "Loaded USGS/CGS mapped fault traces",
@@ -1818,7 +1887,8 @@ def _earthquake_address_result(hazard: Dict, location_result, fault_check: Dict,
             "precision": "address_point",
             "source_agency": "United States Geological Survey and contributing California Geological Survey records",
             "source_url": get_source("usgs_faults").url,
-            "public_claim_status": "official_provisional",
+            "public_claim_status": fault_check.get("public_claim_status", "official_provisional"),
+            "checked_at": fault_check.get("checked_at", ""),
             "matched_features": [nearest],
             "limitations": [
                 "Distance to a mapped fault trace is proximity context, not Alquist-Priolo zone membership.",
@@ -1875,7 +1945,10 @@ def build_hazard_results(hazards: List[Dict], location_result, zip_snapshot: Dic
     dam_inundation_check = {}
     if location_result.lat is not None and location_result.lon is not None and location_result.formatted_address:
         lat, lon = location_result.lat, location_result.lon
-        checks = _collect_location_checks(lat, lon, location_result.zip_code)
+        checks = _collect_location_checks(
+            lat, lon, location_result.zip_code,
+            incorporated_jurisdiction=getattr(location_result, "incorporated_jurisdiction", ""),
+        )
         flood_check = checks["flood"]
         wildfire_check = checks["wildfire"]
         fault_check = checks["fault"]

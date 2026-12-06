@@ -81,63 +81,69 @@
             </div>
             {% else %}
             {% if quality.all_map_sources_withheld %}
-            <p class="sr-address-check-note">StayReady hasn’t rated this address. Enter it in the official maps below to see the zones that apply.</p>
+            <p class="sr-address-check-note">Address-level findings are unavailable while the map editions await source review. The local planning findings below describe the wider area.</p>
             {% endif %}
             <div class="sr-hazard-evidence-list">
             {% for hazard in summary_hazards[:5] %}
                 {% set band = hazard.address_evidence.hazard_band %}
                 {% set guide = hazard.address_map_guide %}
+                {% set findings = hazard.address_evidence.findings %}
                 <article class="sr-hazard-evidence-card is-{{ hazard.attention.category }}">
                     <header>
                         <span class="sr-risk-icon" aria-hidden="true"><i class="fas {% if 'wildfire' in hazard.hazard_id %}fa-fire{% elif 'flood' in hazard.hazard_id %}fa-water{% elif 'tsunami' in hazard.hazard_id %}fa-house-flood-water{% elif 'landslide' in hazard.hazard_id %}fa-mountain{% elif 'dam' in hazard.hazard_id %}fa-bridge-water{% else %}fa-house-crack{% endif %}"></i></span>
                         <div><h3>{{ hazard.hazard_name }}</h3><p>{{ hazard.descriptor }}</p></div>
                         {% if band %}
                         <span class="sr-report-outcome is-band-{{ band.level | lower }}">{{ band.label }}</span>
-                        {% elif not (quality.all_map_sources_withheld and guide) %}
+                        {% else %}
                         <span class="sr-report-outcome is-{{ hazard.address_evidence.display_outcome | default(hazard.address_evidence.outcome) }}">{{ hazard.address_evidence.label }}</span>
                         {% endif %}
                     </header>
-                    {% if band %}
                     <div class="sr-report-finding">
-                        <p><strong>{{ band.category }}</strong><br><small>{{ band.reference }}</small></p>
-                        <p>{{ band.limitation }}</p>
+                        {% if band %}<p><strong>{{ band.category }}</strong><br><small>{{ band.reference }}</small></p>
+                        {% elif findings | length > 1 %}
+                        <ul>{% for finding in findings %}<li>{{ finding }}</li>{% endfor %}</ul>
+                        {% elif findings %}
+                        <p>{{ findings[0] }}</p>
+                        {% else %}
+                        <p>{{ hazard.address_evidence.explanation }}</p>
+                        {% endif %}
+                        {% if band %}<p class="sr-report-finding-limit">{{ band.limitation }}</p>{% endif %}
+                        {% if hazard.address_evidence.scope_note %}<p class="sr-report-finding-limit">{{ hazard.address_evidence.scope_note }}</p>{% endif %}
                     </div>
-                    {% elif not (quality.all_map_sources_withheld and guide) %}
-                    <p class="sr-report-finding">{{ hazard.address_evidence.findings[0] if hazard.address_evidence.findings else hazard.address_evidence.explanation }}</p>
-                    {% endif %}
-                    {% if guide %}
-                    <div class="sr-address-map-guide">
-                        {% if not band %}<p>{{ guide.instruction }}</p>{% endif %}
-                        <a href="{{ guide.url }}" target="_blank" rel="noopener noreferrer">{{ guide.label }} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
-                        {% if guide.secondary_url %}<a href="{{ guide.secondary_url }}" target="_blank" rel="noopener noreferrer">CAL FIRE state map</a>{% endif %}
-                    </div>
-                    {% endif %}
                     {% if hazard.address_evidence.has_source_failures and hazard.address_evidence.outcome != "data_unavailable" %}
                     <p class="sr-report-source-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> One or more other checks were unavailable.</p>
                     {% endif %}
                     <details class="sr-evidence-details">
-                        <summary>Official source details and all returned checks</summary>
+                        <summary>
+                            <span>Sources and map checks<span class="visually-hidden"> for {{ hazard.hazard_name }}</span></span>
+                            <span class="sr-evidence-toggle" aria-hidden="true"></span>
+                        </summary>
+
+                        <div class="sr-evidence-record-list">
+                        {% for record in hazard.address_evidence.records %}
+                            <section>
+                                <div><span class="sr-evidence-status is-{{ record.display_state | default(record.status) }}">{{ record.status_label }}</span><span class="sr-scope-label">{{ record.geographic_scope }}</span></div>
+                                <h4>{{ record.dataset_name }}</h4>
+                                <p>{{ record.finding }}</p>
+                                <small>{{ record.source_agency or "Official public source" }} · {% if record.review_status == "official_provisional" %}Official source, provisional StayReady integration{% else %}{{ record.review_status | replace('_', ' ') | title }}{% endif %}{% if record.checked_at %} · checked {{ record.checked_at[:10] }}{% endif %}</small>
+                                {% if record.limitations %}<p class="sr-record-limit">{{ record.limitations[0] }}</p>{% endif %}
+                                {% if record.viewer_url %}
+                                <a href="{{ record.viewer_url }}" target="_blank" rel="noopener noreferrer">View agency map</a>
+                                {% elif record.source_url %}
+                                <a href="{{ record.source_url }}" target="_blank" rel="noopener noreferrer">Open official source</a>
+                                {% endif %}
+                            </section>
+                        {% else %}
+                            <p>No address-level dataset record is available for this hazard.</p>
+                        {% endfor %}
+                        </div>
 
                     <div class="sr-hazard-evidence-grid">
-                        <section class="sr-evidence-snapshot">
-                            <span class="sr-scope-label">Address point</span>
-                            <strong class="sr-address-outcome is-{{ hazard.address_evidence.outcome }}">{{ hazard.address_evidence.label }}</strong>
-                            {% if hazard.address_evidence.findings %}
-                                {% for finding in hazard.address_evidence.findings[:2] %}<p>{{ finding }}</p>{% endfor %}
-                            {% else %}
-                                <p>{{ hazard.address_evidence.explanation }}</p>
-                            {% endif %}
-                            {% if hazard.address_evidence.proximity and hazard.address_evidence.outcome != "proximity_context" %}
-                            <p class="sr-proximity-note"><strong>Nearby feature</strong><br>{{ hazard.address_evidence.proximity[0].finding }}</p>
-                            {% endif %}
-                            {% if hazard.address_evidence.has_source_failures %}<small class="sr-inline-warning"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> One or more other checks were unavailable.</small>{% endif %}
-                        </section>
-
                         <section class="sr-local-context-snapshot">
                             {% if hazard.subarea_context.status == "available" %}
                                 <span class="sr-scope-label">Oakland planning area · {{ hazard.subarea_context.subarea_name }}</span>
                                 <p>{{ hazard.subarea_context.findings[0].text }}</p>
-                                <small>Draft 2026–2031 LHMP planning context; externally reviewed claim, not a property rating.</small>
+                                <small>Draft 2026–2031 Local Hazard Mitigation Plan</small>
                             {% elif hazard.regional_context.status == "available" %}
                                 <span class="sr-scope-label">{{ hazard.regional_context.scope_label }}</span>
                                 <p>{{ hazard.regional_context.explanation }}</p>
@@ -155,31 +161,16 @@
                     </div>
 
                     <footer>
-                        {% if hazard.actions.before %}<p><strong>Do first:</strong> {{ hazard.actions.before[0].instruction }}</p>{% endif %}
                         <div>
                             <a href="{{ hazard.detail_url }}">Evidence and actions</a>
                             {% if hazard.hazard_id in ["earthquake", "flood", "wildfire", "landslide", "tsunami", "tsunami-seiche", "dam-failure"] %}<a href="{{ url_for('map', hazard=hazard.hazard_id) }}">Show relevant map layers</a>{% endif %}
+                            {% if guide %}
+                            <a href="{{ guide.url }}" target="_blank" rel="noopener noreferrer">{{ guide.label }} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+                            {% if guide.secondary_url %}<a href="{{ guide.secondary_url }}" target="_blank" rel="noopener noreferrer">CAL FIRE wildfire severity map</a>{% endif %}
+                            {% endif %}
                         </div>
                     </footer>
 
-                        <div class="sr-evidence-record-list">
-                        {% for record in hazard.address_evidence.records %}
-                            <section>
-                                <div><span class="sr-evidence-status is-{{ record.display_state | default(record.status) }}">{{ record.status_label }}</span><span class="sr-scope-label">{{ record.geographic_scope }}</span></div>
-                                <h4>{{ record.dataset_name }}</h4>
-                                <p>{{ record.finding }}</p>
-                                <small>{{ record.source_agency or "Official public source" }} · {% if record.review_status == "official_provisional" %}Official source, provisional StayReady integration{% else %}{{ record.review_status | replace('_', ' ') | title }}{% endif %}{% if record.checked_at %} · checked {{ record.checked_at }}{% endif %}</small>
-                                {% if record.limitations %}<p class="sr-record-limit">{{ record.limitations[0] }}</p>{% endif %}
-                                {% if record.viewer_url %}
-                                <a href="{{ record.viewer_url }}" target="_blank" rel="noopener noreferrer">Check the official map</a>
-                                {% elif record.source_url %}
-                                <a href="{{ record.source_url }}" target="_blank" rel="noopener noreferrer">Open official source</a>
-                                {% endif %}
-                            </section>
-                        {% else %}
-                            <p>No address-level dataset record is available for this hazard.</p>
-                        {% endfor %}
-                        </div>
                         {% if hazard.subarea_context.claims or hazard.regional_context.claims %}
                         <div class="sr-plan-claim-list">
                             <h4>Local-plan claims</h4>

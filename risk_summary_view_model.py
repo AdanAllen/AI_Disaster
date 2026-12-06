@@ -42,22 +42,28 @@ DESCRIPTORS = {
 REVIEWED_STATUSES = {"reviewed", "draft_reviewed", "adopted"}
 
 ADDRESS_MAP_GUIDES = {
-    "earthquake": (
-        "cgs_liquefaction_remote", "Open CGS earthquake zones",
-        "Search for your address and look for fault rupture, liquefaction, and earthquake-induced landslide zones. Strong shaking can extend beyond these zones.",
-    ),
-    "flood": (
-        "fema_nfhl_local", "Open FEMA’s flood map",
-        "Search your address and read the effective panel and zone. The Special Flood Hazard Area is the 1% annual-chance flood area. For Zone X, check the map legend for the shaded or unshaded designation.",
-    ),
-    "wildfire": (
-        "calfire_fhsz_local", "Open CAL FIRE’s severity map",
-        "Search for your address and check its fire responsibility area and severity category. Your city or fire district may have an adopted local map.",
-    ),
-    "dam-failure": (
-        "dwr_dsod_dam_inundation_remote", "Open California’s dam inundation map",
-        "Find your address and select any overlapping area to see the dam and scenario. The boundary shows where water could go in that scenario.",
-    ),
+    "earthquake": ("cgs_liquefaction_remote", "CGS earthquake zone map"),
+    "flood": ("fema_nfhl_local", "FEMA flood map"),
+    "wildfire": ("calfire_fhsz_local", "CAL FIRE wildfire severity map"),
+    "dam-failure": ("dwr_dsod_dam_inundation_remote", "California dam inundation map"),
+}
+
+ADDRESS_CHECK_FINDINGS = {
+    "cgs_alquist_priolo_remote": "This address is outside the checked CGS fault rupture zones.",
+    "cgs_liquefaction_remote": "This address is outside the checked CGS liquefaction zones.",
+    "cgs_earthquake_landslide_remote": "This address is outside the checked CGS earthquake-induced landslide zones.",
+    "cgs_tsunami_hazard_area_remote": "This address is outside the checked CGS tsunami hazard area.",
+    "fema_nfhl_local": "The FEMA layer returned no flood-zone polygon at this address.",
+    "calfire_fhsz_local": "The checked CAL FIRE map shows no designated severity zone at this address.",
+    "oakland_fhsz_lra_remote": "This address is outside the checked Oakland Very High fire hazard zone.",
+    "dwr_dsod_dam_inundation_remote": "The checked California maps show no dam-failure inundation scenario at this address.",
+}
+
+ADDRESS_UNAVAILABLE_FINDINGS = {
+    "earthquake": "Fault-zone membership and distance to a mapped fault are unavailable for this address.",
+    "flood": "A FEMA flood-zone designation is unavailable for this address.",
+    "wildfire": "An applicable fire hazard severity designation is unavailable for this address.",
+    "dam-failure": "Dam inundation scenario coverage is unavailable for this address.",
 }
 
 
@@ -249,7 +255,9 @@ def _evidence_status(record: Dict) -> str:
     if record.get("data_available") is False or raw_status in {"data_unavailable", "unavailable"}:
         return "data_unavailable"
     if record.get("claim_type") == "proximity":
-        return "proximity_context"
+        if raw_status == "proximity_context" or record.get("matched") is True:
+            return "proximity_context"
+        return "not_checked"
     if record.get("matched") is True:
         return "mapped_match"
     if record.get("matched") is False and (
@@ -264,7 +272,7 @@ def _evidence_status(record: Dict) -> str:
     return "not_checked"
 
 
-def _layer_names(record: Dict) -> List[str]:
+def _evidence_features(record: Dict) -> List[Dict]:
     details = record.get("details") or {}
     features = (
         record.get("matched_features")
@@ -272,10 +280,12 @@ def _layer_names(record: Dict) -> List[str]:
         or details.get("matched_layers")
         or []
     )
+    return [feature for feature in features if isinstance(feature, dict)]
+
+
+def _layer_names(record: Dict) -> List[str]:
     names = []
-    for feature in features:
-        if not isinstance(feature, dict):
-            continue
+    for feature in _evidence_features(record):
         name = (
             feature.get("name")
             or feature.get("display_name")
@@ -287,6 +297,29 @@ def _layer_names(record: Dict) -> List[str]:
 
 
 def _evidence_finding(record: Dict, status: str) -> str:
+    dataset_id = record.get("dataset_id")
+    if dataset_id == "fema_nfhl_local" and status in {"mapped_match", "checked_no_match"}:
+        categories = []
+        for feature in _evidence_features(record):
+            zone = str(feature.get("zone") or "").strip().upper()
+            if not zone:
+                continue
+            subtype = str(feature.get("zone_subtype") or "").strip().lower()
+            category = f"FEMA Zone {zone}"
+            sfha = str(feature.get("sfha") or "").strip().upper()
+            if zone == "D":
+                category += ", where flood hazard is undetermined"
+            elif sfha == "T" and zone.startswith(("A", "V")):
+                category += ", a Special Flood Hazard Area with at least a 1% annual chance of flooding"
+            elif zone == "X" and subtype == "0.2 pct annual chance flood hazard":
+                category += " (shaded), the 0.2% annual-chance flood area"
+            elif zone == "X" and subtype == "area of minimal flood hazard":
+                category += " (unshaded), an area of minimal mapped flood hazard"
+            elif subtype and subtype != "none":
+                category += f" ({subtype})"
+            categories.append(category)
+        if categories:
+            return f"This address is mapped in {', '.join(_dedupe(categories))}."
     if status == "mapped_match" and record.get("claim_type") == "scenario":
         names = _layer_names(record)
         if names:
@@ -297,16 +330,16 @@ def _evidence_finding(record: Dict, status: str) -> str:
     dataset = _evidence_dataset(record)
     names = _layer_names(record)
     if status == "mapped_match" and names:
-        return "; ".join(names)
+        return f"This address is in {', '.join(names)}."
     if status == "proximity_context" and names:
         nearest = names[0]
-        details = (record.get("matched_features") or (record.get("details") or {}).get("matched_layers") or [{}])[0]
+        details = _evidence_features(record)[0]
         distance_km = details.get("distance_km") if isinstance(details, dict) else None
         if distance_km is not None:
             return f"Approximately {float(distance_km) * 0.621371:.1f} miles from {nearest}."
         return f"Proximity to {nearest} was calculated separately from zone membership."
-    if status == "checked_no_match" and names:
-        return f"Returned official category: {'; '.join(names)}. No qualifying mapped concern was identified by this check."
+    if status == "checked_no_match" and dataset_id in ADDRESS_CHECK_FINDINGS:
+        return ADDRESS_CHECK_FINDINGS[dataset_id]
     if status == "checked_no_match" and explicit and any(
         phrase in explicit.lower() for phrase in ("no mapped match", "outside", "not in")
     ):
@@ -332,7 +365,7 @@ def _address_map_guide(hazard_id: str, location_context: Dict) -> Dict:
     definition = ADDRESS_MAP_GUIDES.get(hazard_id.replace("_", "-"))
     if not definition:
         return {}
-    dataset_id, label, instruction = definition
+    dataset_id, label = definition
     agency_url = _agency_viewer_url(dataset_id)
     if hazard_id == "wildfire":
         jurisdiction = (
@@ -342,12 +375,11 @@ def _address_map_guide(hazard_id: str, location_context: Dict) -> Dict:
         local = load_local_wildfire_maps().get(jurisdiction)
         if local:
             return {
-                "label": f"Open the {local['jurisdiction']} wildfire map",
+                "label": f"{local['jurisdiction']} wildfire map",
                 "url": local["local_map_url"],
-                "instruction": local.get("map_instructions") or "Search for your address on the local map. Check the designation at the selected point and use the legend to read its severity.",
                 "secondary_url": agency_url,
             }
-    return {"label": label, "url": agency_url, "instruction": instruction} if agency_url else {}
+    return {"label": label, "url": agency_url} if agency_url else {}
 
 
 def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
@@ -391,22 +423,27 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
             "url": record.get("source_url") or "",
         }
         finding = {
-            "withheld": "StayReady has no published result for this source. Open the agency source to check the location directly.",
+            "withheld": "This map edition is awaiting StayReady’s source review.",
             "outside_coverage": "This edition does not cover the selected location.",
         }.get(display_state) or _evidence_finding(record, status)
+        fema_zone_returned = (
+            dataset_id == "fema_nfhl_local"
+            and display_state in {"mapped_match", "checked_no_match"}
+            and any(feature.get("zone") for feature in _evidence_features(record))
+        )
         scope = "Near address" if status == "proximity_context" else "Address point"
         items.append({
             "dataset_id": dataset_id,
             "dataset_name": _evidence_dataset(record),
             "status": status,
             "display_state": display_state,
-            "status_label": {
+            "status_label": "FEMA zone returned" if fema_zone_returned else {
                 "mapped_match": "Official mapped match found",
                 "proximity_context": "Near a mapped feature" if record.get("near") else "Proximity calculated",
                 "checked_no_match": "Checked, no mapped match found",
                 "data_unavailable": "Data unavailable",
                 "not_checked": "Not checked",
-                "withheld": "Check in the official map",
+                "withheld": "Source review required",
                 "outside_coverage": "Outside source coverage",
             }[display_state],
             "finding": finding,
@@ -416,6 +453,7 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
             "source_url": record.get("source_url") or "",
             "viewer_url": _agency_viewer_url(dataset_id) if display_state == "withheld" else "",
             "checked_at": checked_at,
+            "fema_zone_returned": fema_zone_returned,
             "review_status": review_status,
             "limitations": limits,
             "near": record.get("near"),
@@ -454,34 +492,36 @@ def _address_outcome(hazard: Dict, *, address_mode: bool) -> str:
 def _address_evidence(hazard: Dict, location_context: Dict) -> Dict:
     address_mode = location_context.get("location_mode") == "address" and location_context.get("has_precise_location") is not False
     records = _evidence_items(hazard, address_mode=address_mode)
-    mapped = [item for item in records if item["status"] == "mapped_match" and item["claim_type"] != "proximity"]
-    proximity = [item for item in records if item["status"] == "proximity_context"]
+    mapped = [item for item in records if item["display_state"] == "mapped_match"]
+    proximity = [item for item in records if item["display_state"] == "proximity_context"]
     nearby = [item for item in proximity if item.get("near") is True]
-    nonmatches = [item for item in records if item["status"] == "checked_no_match"]
+    nonmatches = [item for item in records if item["display_state"] == "checked_no_match"]
     unavailable = [item for item in records if item["status"] == "data_unavailable"]
 
     parent_outcome = _address_outcome(hazard, address_mode=address_mode)
     if mapped:
         outcome = "mapped_match"
-    elif nearby or parent_outcome == "proximity_context":
+    elif nearby:
         outcome = "proximity_context"
     elif nonmatches:
         outcome = "checked_no_match"
+    elif proximity:
+        outcome = "proximity_context"
     elif unavailable:
         outcome = "data_unavailable"
     else:
         outcome = parent_outcome if parent_outcome in ADDRESS_OUTCOMES else "not_checked"
 
-    primary_records = mapped if outcome == "mapped_match" else (nearby or proximity) if outcome == "proximity_context" else []
+    primary_records = mapped + proximity + nonmatches
     finding_labels = _dedupe(item["finding"] for item in primary_records)
     claims = [item["claim"] for item in records]
 
     labels = {
         "mapped_match": "Mapped match found",
-        "proximity_context": "Nearby mapped feature",
+        "proximity_context": "Nearby mapped fault" if nearby else "Fault distance measured",
         "checked_no_match": "No mapped match found",
-        "data_unavailable": "Data unavailable",
-        "not_checked": "Not checked",
+        "data_unavailable": "Address check unavailable",
+        "not_checked": "Address check unavailable",
         "not_applicable": "Not applicable",
     }
     explanations = {
@@ -502,8 +542,8 @@ def _address_evidence(hazard: Dict, location_context: Dict) -> Dict:
         states = {item["display_state"] for item in records}
         if states == {"withheld"}:
             display_outcome = "withheld"
-            labels[display_outcome] = "Check in the official map"
-            explanations[display_outcome] = "StayReady has no published address result from these layers. Use the agency maps to check the location directly."
+            labels[display_outcome] = "Address check unavailable"
+            explanations[display_outcome] = "An address finding is unavailable while these map editions await source review."
         elif states == {"outside_coverage"}:
             display_outcome = "outside_coverage"
             labels[display_outcome] = "Outside source coverage"
@@ -513,10 +553,20 @@ def _address_evidence(hazard: Dict, location_context: Dict) -> Dict:
         if address_mode and hazard.get("public_claim_status") == "official_verified"
         and outcome in {"mapped_match", "checked_no_match"} else None
     )
+    has_fema_category = hazard_id == "flood" and any(item["fema_zone_returned"] for item in primary_records)
+    if address_mode and not finding_labels and display_outcome in {"withheld", "not_checked", "data_unavailable"}:
+        explanations[display_outcome] = ADDRESS_UNAVAILABLE_FINDINGS.get(
+            hazard_id.replace("_", "-"), explanations[display_outcome],
+        )
+    label = labels[display_outcome]
+    if has_fema_category:
+        label = "FEMA zone identified"
+    elif hazard_id == "earthquake" and proximity and not mapped:
+        label = labels["proximity_context"]
     return {
         "outcome": outcome,
         "display_outcome": display_outcome,
-        "label": "Flood zone identified" if band and hazard_id == "flood" else labels[display_outcome],
+        "label": label,
         "findings": finding_labels,
         "hazard_band": band,
         "records": records,
@@ -525,6 +575,12 @@ def _address_evidence(hazard: Dict, location_context: Dict) -> Dict:
         "nonmatches": nonmatches,
         "unavailable": unavailable,
         "has_source_failures": any(item["display_state"] == "data_unavailable" for item in unavailable),
+        "scope_note": (
+            "Fault zones describe potential surface rupture. Shaking can extend far beyond them."
+            if hazard_id == "earthquake" and primary_records else
+            "The mapped extent describes where water could go in a modeled scenario."
+            if hazard_id.replace("_", "-") == "dam-failure" and mapped else ""
+        ),
         "explanation": explanations[display_outcome],
         "claims": claims,
         "limitations": _dedupe(hazard.get("limitations") or []),
@@ -689,7 +745,7 @@ def build_canonical_risk_summary(location_context: Dict, hazards: List[Dict], ha
             "unavailable_check_count": unavailable_count,
             "all_map_sources_withheld": all_map_sources_withheld,
             "status_label": (
-                "Check address zones in official maps"
+                "Address findings unavailable"
                 if all_map_sources_withheld else
                 "Some source checks unavailable"
                 if unavailable_count else

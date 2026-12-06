@@ -1,16 +1,16 @@
 # StayReady evidence verification report
 
-Generated: 2026-07-27T20:33:38+00:00
+Generated: 2026-12-06T06:10:11+00:00
 
 Automated comparison is technical evidence only. It does not constitute human GIS, emergency-management, legal, accessibility, or publication approval.
 
 ## Summary
 
-- Deterministic cases: 40
-- Passed: 34
+- Deterministic cases: 45
+- Passed: 38
 - Known source/snapshot mismatches: 0
 - Failed unexpectedly: 0
-- Skipped pending authoritative scope review: 6
+- Skipped pending authoritative scope review: 7
 
 ## Dataset results
 
@@ -24,6 +24,7 @@ Automated comparison is technical evidence only. It does not constitute human GI
 | `cgs_earthquake_landslide_remote` | CGS published service, 2025 metadata / `official-feature-service-accessed-2026-06-06` | 4 | 0 | 0 | 1 | provisional |
 | `cgs_tsunami_hazard_area_remote` | CGS current published tsunami hazard-area service / `official-feature-service-accessed-2026-06-06` | 4 | 0 | 0 | 1 | provisional |
 | `dwr_dsod_dam_inundation_remote` | Approved inundation boundaries as of October 1, 2025 / `approved-boundaries-2025-10-01-accessed-2026-06-15` | 4 | 0 | 0 | 1 | provisional |
+| `oakland_fhsz_lra_remote` | Oakland Ordinance No. 13851 C.M.S. (June 2025) / `oakland-ordinance-13851-dataedit-2025-06-30` | 4 | 0 | 0 | 1 | provisional |
 
 ## Case results
 
@@ -427,12 +428,62 @@ Automated comparison is technical evidence only. It does not constitute human GI
 - Uncertainty: None recorded by automation.
 - External review: required
 
+### oakland-fhsz-positive
+
+- Outcome: **passed**
+- Fixture: Montclair Branch Library
+- Official: `matched`; categories: Very High
+- StayReady: `matched`; categories: Very High
+- Scope: Intersects Oakland's adopted Very High overlay.
+- Uncertainty: Compare address geocoding and the adopted city viewer.
+- External review: required
+
+### oakland-fhsz-negative
+
+- Outcome: **passed**
+- Fixture: Oakland City Hall
+- Official: `not_matched`; categories: none
+- StayReady: `not_matched`; categories: none
+- Scope: No city Very High overlay intersects this point.
+- Uncertainty: The absence of the overlay establishes no lower wildfire classification.
+- External review: required
+
+### oakland-fhsz-boundary
+
+- Outcome: **passed**
+- Fixture: Oakland Very High overlay vertex
+- Official: `matched`; categories: Very High
+- StayReady: `matched`; categories: Very High
+- Scope: The service intersects the selected polygon boundary point.
+- Uncertainty: Independent viewer comparison should confirm inclusion and sensitivity to geocoding precision.
+- External review: required
+
+### oakland-fhsz-not_evaluated
+
+- Outcome: **skipped_external_review**
+- Fixture: Berkeley City Hall jurisdiction control
+- Official: `not_evaluated`; categories: none
+- StayReady: `not_evaluated`; categories: none
+- Scope: The Oakland layer does not classify addresses in other cities.
+- Uncertainty: County-confirmed incorporated jurisdiction controls whether this source is selected.
+- External review: required
+
+### oakland-fhsz-unavailable
+
+- Outcome: **passed**
+- Fixture: Montclair Branch Library service-timeout control
+- Official: `unavailable`; categories: none
+- StayReady: `data_unavailable`; categories: none
+- Scope: The city service did not return an address finding.
+- Uncertainty: An outage must remain distinguishable from a successful check without an overlay match.
+- External review: required
+
 ## Optional live-source check
 
-- Passed: 26
-- Failed: 0
+- Passed: 28
+- Failed: 1
 - Unavailable: 0
-- Total queried: 26
+- Total queried: 29
 
 ## Commands
 

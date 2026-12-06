@@ -56,6 +56,7 @@ class LocationResult(BaseModel):
     lat: Optional[float] = None
     lon: Optional[float] = None
     city: str = ""
+    incorporated_jurisdiction: str = ""
     county: str = ""
     zip_code: str = ""
     neighborhood: str = ""

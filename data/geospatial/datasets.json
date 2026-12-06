@@ -387,5 +387,49 @@
         "result_label": "Inside a DSOD-approved hypothetical dam-failure inundation boundary.",
         "source_summary": "DWR/DSOD publishes approved inundation boundaries for emergency action planning; the boundaries represent hypothetical failure scenarios, not predictions.",
         "notes": "Official DWR-owned ArcGIS FeatureServer layer 100. The service has 1,202 statewide polygon records, a 2,000-record query limit, pagination support, and 45 scenarios intersecting the Alameda County boundary as checked on 2026-06-15."
+    },
+    {
+        "dataset_id": "oakland_fhsz_lra_remote",
+        "dataset_version": "oakland-ordinance-13851-dataedit-2025-06-30",
+        "edition": "Oakland Ordinance No. 13851 C.M.S. (June 2025)",
+        "hazard_type": "wildfire",
+        "agency": "City of Oakland",
+        "authoritative_landing_url": "https://www.oaklandca.gov/Public-Safety-Streets/Fire/Wildfire-District-Inspections",
+        "exact_service_or_download_url": "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0",
+        "dataset_name": "Oakland adopted Very High Fire Hazard Severity Zone",
+        "claim_type": "hazard_zone",
+        "source_type": "remote_service",
+        "license_terms_notes": "Oakland links to the public viewer and publishes a queryable FeatureServer. The hosted feature item's license field is empty. Confirm reuse terms before public integration. StayReady does not bundle or redistribute city geometry.",
+        "coverage_area": "Oakland's locally adopted Very High Fire Hazard Severity Zone. Address checks require an incorporated Oakland jurisdiction from Alameda County.",
+        "coverage_bbox": {"min_lat": 37.43, "max_lat": 37.95, "min_lon": -122.42, "max_lon": -121.42},
+        "intended_claim": "Whether the selected Oakland address point intersects the locally adopted Very High Fire Hazard Severity Zone.",
+        "permitted_public_claim": "After named human approval, report whether the selected Oakland address point is within the checked Very High overlay and preserve the city's designation on a match.",
+        "prohibited_claims": [
+            "The overlay describes the adopted Very High zone. Other wildfire hazards and smoke, evacuation, and ember exposure require separate data.",
+            "Address points near a mapped boundary can differ from a parcel or building intersection."
+        ],
+        "retrieved_at": "2026-12-05",
+        "source_checked_at": "2026-12-05",
+        "effective_date": "June 2025 ordinance and city map",
+        "schema_fingerprint": "432e41ed1fd5d2b9621f55959d5676ca0323dcace8eaef23551da526b75e6d28",
+        "service_version": "12",
+        "record_count": 1,
+        "source_crs": "EPSG:3857",
+        "status": "provisional",
+        "human_reviewer": "",
+        "human_reviewed_at": null,
+        "official_viewer_url": "https://oakgis.maps.arcgis.com/apps/instant/lookup/index.html?appid=f24f10fdeab6402b935163575ad72a76",
+        "official_comparison_endpoints": [
+            "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0"
+        ],
+        "automated_verified_at": "2026-12-05",
+        "service_last_edit_at": "2025-06-30",
+        "known_limitations": [
+            "The service publishes the city-adopted Very High overlay. A point outside it receives no wildfire hazard band from this source.",
+            "Named technical and publication review is required before the edition is used in production."
+        ],
+        "result_label": "Inside Oakland’s adopted Very High Fire Hazard Severity Zone.",
+        "source_summary": "Oakland adopted its local fire hazard severity map through Ordinance No. 13851 C.M.S. in June 2025.",
+        "notes": "The Fire Department viewer uses web map 3bc9be67a2494412bbe0ba9aea9acd78 and hosted item 17f2d8f57b764d91ad1606f9ebe2bcfb."
     }
 ]

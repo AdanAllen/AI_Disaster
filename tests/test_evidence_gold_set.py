@@ -25,7 +25,7 @@ def test_gold_set_has_five_required_cases_for_every_dataset():
     }
 
     assert fixtures["policy"]["automated_review_is_human_approval"] is False
-    assert len(fixtures["cases"]) == 40
+    assert len(fixtures["cases"]) == len(datasets) * len(required)
     for dataset in datasets:
         case_types = {
             case["test_case_type"]
@@ -40,11 +40,11 @@ def test_deterministic_report_has_no_unexpected_failures():
 
     assert report["mode"] == "deterministic_snapshot"
     assert report["summary"] == {
-        "passed": 34,
+        "passed": 38,
         "known_mismatch": 0,
         "failed": 0,
-        "skipped_external_review": 6,
-        "total": 40,
+        "skipped_external_review": 7,
+        "total": 45,
     }
     assert all(case["external_review_required"] for case in report["cases"])
 

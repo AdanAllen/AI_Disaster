@@ -117,6 +117,7 @@ class StaticTrustContractTests(unittest.TestCase):
             {
                 "fema_nfhl_local",
                 "calfire_fhsz_local",
+                "oakland_fhsz_lra_remote",
                 "usgs_cgs_faults_local",
                 "cgs_alquist_priolo_remote",
                 "cgs_liquefaction_remote",

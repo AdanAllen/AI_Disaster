@@ -583,6 +583,7 @@ def get_session_location_context():
         "lat": resident_state.get("lat"),
         "lon": resident_state.get("lon"),
         "city": authoritative_city,
+        "incorporated_jurisdiction": resident_state.get("city"),
         "county": resident_state.get("county"),
         "neighborhood": resident_state.get("neighborhood"),
         "census_tract": resident_state.get("census_tract"),

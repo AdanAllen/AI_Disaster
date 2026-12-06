@@ -45,11 +45,11 @@ class UIFeedbackTests(unittest.TestCase):
 
         self.assertIn('id="main-picture-title">Hazard findings', html)
         self.assertIn('aria-label="Location and map check details"', html)
-        self.assertIn("Official source details and all returned checks", html)
+        self.assertIn("Sources and map checks", html)
         self.assertIn("What StayReady cannot determine", html)
         self.assertIn("Start with one step", html)
         self.assertIn("Update your progress", html)
-        self.assertIn("FEMA flood zone X", html)
+        self.assertIn("This address is mapped in FEMA Zone X", html)
         self.assertIn("CGS Liquefaction Zones", html)
         self.assertIn("No mapped match found", html)
         self.assertIn("Not checked", html)

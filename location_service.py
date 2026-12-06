@@ -66,6 +66,7 @@ def location_from_session(session_data: Dict) -> LocationResult:
         lat=lat,
         lon=lon,
         city=city,
+        incorporated_jurisdiction=session_data.get("incorporated_jurisdiction") or "",
         county=county,
         zip_code=zip_code,
         neighborhood=session_data.get("neighborhood") or "",

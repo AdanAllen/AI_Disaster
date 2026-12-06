@@ -36,9 +36,11 @@ from geospatial.models import GeoPoint  # noqa: E402
 from geospatial.registry import DatasetRegistry  # noqa: E402
 from geospatial.service import GeospatialEvidenceService  # noqa: E402
 from hazard_engine import (  # noqa: E402
+    OAKLAND_WILDFIRE_DATASET,
     _haversine_km,
     check_fault_layer,
     check_flood_layer,
+    check_oakland_wildfire_layer,
     check_wildfire_layer,
 )
 from scripts.source_change_report import canonical_schema  # noqa: E402
@@ -53,6 +55,7 @@ MARKDOWN_REPORT_PATH = ROOT / "docs" / "evidence-verification-report.md"
 WORKSHEET_PATH = ROOT / "docs" / "evidence-review-worksheet.csv"
 
 REMOTE_DATASET_IDS = {
+    OAKLAND_WILDFIRE_DATASET,
     "cgs_alquist_priolo_remote",
     "cgs_liquefaction_remote",
     "cgs_earthquake_landslide_remote",
@@ -61,6 +64,7 @@ REMOTE_DATASET_IDS = {
 }
 CASE_TYPES = {"positive", "negative", "boundary", "not_evaluated", "unavailable"}
 ATTRIBUTE_ALLOWLIST = {
+    OAKLAND_WILDFIRE_DATASET: {"FID", "HAZ_CLASS", "HAZ_CODE", "SRA", "INCORP"},
     "fema_nfhl_local": {
         "OBJECTID",
         "FLD_AR_ID",
@@ -254,6 +258,9 @@ def _normalize_point_observation(
             if matched
             else "not_matched"
         )
+    elif dataset_id == OAKLAND_WILDFIRE_DATASET:
+        categories = sorted({str(item.get("HAZ_CLASS") or "").strip() for item in attributes})
+        status = "not_matched" if not attributes else "matched" if categories == ["Very High"] else "not_evaluated"
     elif dataset_id in {
         "cgs_alquist_priolo_remote",
         "cgs_liquefaction_remote",
@@ -485,6 +492,19 @@ def _remote_stayready_result(
             side_effect=[count_response, point_response],
         ):
             service = GeospatialEvidenceService(project_root=ROOT, registry=registry)
+            if case["dataset_id"] == OAKLAND_WILDFIRE_DATASET:
+                result = check_oakland_wildfire_layer(
+                    case["latitude"], case["longitude"], service=service,
+                )
+                return {
+                    "status": (
+                        "matched" if result["inside"] else "not_matched" if result["checked"]
+                        else "data_unavailable"
+                    ),
+                    "categories": sorted({item["hazard_class"] for item in result["layers"]}),
+                    "claim_type": "hazard_zone",
+                    "limitations": result["geospatial_evidence"]["limitations"],
+                }
             if case["dataset_id"] == "dwr_dsod_dam_inundation_remote":
                 result = check_dam_inundation(
                     case["latitude"],
@@ -972,7 +992,7 @@ def _write_worksheet(
         "human_approval",
     ]
     with WORKSHEET_PATH.open("w", newline="", encoding="utf-8") as output:
-        writer = csv.DictWriter(output, fieldnames=fieldnames)
+        writer = csv.DictWriter(output, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         for case in fixtures["cases"]:
             dataset = registry[case["dataset_id"]]

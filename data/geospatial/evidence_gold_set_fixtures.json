@@ -832,6 +832,134 @@
       "limitations": ["Timeout must not become no scenario intersection."],
       "uncertainty": "",
       "external_review_required": true
+    },
+    {
+      "case_id": "oakland-fhsz-positive",
+      "dataset_id": "oakland_fhsz_lra_remote",
+      "test_case_type": "positive",
+      "public_fixture": "Montclair Branch Library",
+      "fixture_address": "1687 Mountain Boulevard, Oakland, CA",
+      "latitude": 37.831943932582284,
+      "longitude": -122.21419130603914,
+      "verification_strategy": "official_point_query",
+      "official_service_endpoints": [
+        "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0"
+      ],
+      "expected_official_status": "matched",
+      "expected_official_category": [
+        "Very High"
+      ],
+      "expected_stayready_status": "matched",
+      "expected_stayready_category": [
+        "Very High"
+      ],
+      "expected_scope": "Intersects Oakland's adopted Very High overlay.",
+      "comparison_expectation": "pass",
+      "limitations": [
+        "The outcome applies only to Oakland’s adopted Very High overlay and to the selected point."
+      ],
+      "uncertainty": "Compare address geocoding and the adopted city viewer.",
+      "external_review_required": true
+    },
+    {
+      "case_id": "oakland-fhsz-negative",
+      "dataset_id": "oakland_fhsz_lra_remote",
+      "test_case_type": "negative",
+      "public_fixture": "Oakland City Hall",
+      "fixture_address": "1 Frank H. Ogawa Plaza, Oakland, CA",
+      "latitude": 37.80539682125327,
+      "longitude": -122.27278362400182,
+      "verification_strategy": "official_point_query",
+      "official_service_endpoints": [
+        "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0"
+      ],
+      "expected_official_status": "not_matched",
+      "expected_official_category": [],
+      "expected_stayready_status": "not_matched",
+      "expected_stayready_category": [],
+      "expected_scope": "No city Very High overlay intersects this point.",
+      "comparison_expectation": "pass",
+      "limitations": [
+        "The outcome applies only to Oakland’s adopted Very High overlay and to the selected point."
+      ],
+      "uncertainty": "The absence of the overlay establishes no lower wildfire classification.",
+      "external_review_required": true
+    },
+    {
+      "case_id": "oakland-fhsz-boundary",
+      "dataset_id": "oakland_fhsz_lra_remote",
+      "test_case_type": "boundary",
+      "public_fixture": "Oakland Very High overlay vertex",
+      "fixture_address": "",
+      "latitude": 37.8204844631582,
+      "longitude": -122.183603733495,
+      "verification_strategy": "official_point_query",
+      "official_service_endpoints": [
+        "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0"
+      ],
+      "expected_official_status": "matched",
+      "expected_official_category": [
+        "Very High"
+      ],
+      "expected_stayready_status": "matched",
+      "expected_stayready_category": [
+        "Very High"
+      ],
+      "expected_scope": "The service intersects the selected polygon boundary point.",
+      "comparison_expectation": "pass",
+      "limitations": [
+        "The outcome applies only to Oakland’s adopted Very High overlay and to the selected point."
+      ],
+      "uncertainty": "Independent viewer comparison should confirm inclusion and sensitivity to geocoding precision.",
+      "external_review_required": true
+    },
+    {
+      "case_id": "oakland-fhsz-not_evaluated",
+      "dataset_id": "oakland_fhsz_lra_remote",
+      "test_case_type": "not_evaluated",
+      "public_fixture": "Berkeley City Hall jurisdiction control",
+      "fixture_address": "2180 Milvia Street, Berkeley, CA",
+      "latitude": 37.8696,
+      "longitude": -122.2713,
+      "verification_strategy": "scope_review_required",
+      "official_service_endpoints": [
+        "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0"
+      ],
+      "expected_official_status": "not_evaluated",
+      "expected_official_category": [],
+      "expected_stayready_status": "not_evaluated",
+      "expected_stayready_category": [],
+      "expected_scope": "The Oakland layer does not classify addresses in other cities.",
+      "comparison_expectation": "external_review",
+      "limitations": [
+        "The outcome applies only to Oakland’s adopted Very High overlay and to the selected point."
+      ],
+      "uncertainty": "County-confirmed incorporated jurisdiction controls whether this source is selected.",
+      "external_review_required": true
+    },
+    {
+      "case_id": "oakland-fhsz-unavailable",
+      "dataset_id": "oakland_fhsz_lra_remote",
+      "test_case_type": "unavailable",
+      "public_fixture": "Montclair Branch Library service-timeout control",
+      "fixture_address": "",
+      "latitude": 37.831943932582284,
+      "longitude": -122.21419130603914,
+      "verification_strategy": "simulated_unavailable",
+      "official_service_endpoints": [
+        "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0"
+      ],
+      "expected_official_status": "unavailable",
+      "expected_official_category": [],
+      "expected_stayready_status": "data_unavailable",
+      "expected_stayready_category": [],
+      "expected_scope": "The city service did not return an address finding.",
+      "comparison_expectation": "pass",
+      "limitations": [
+        "The outcome applies only to Oakland’s adopted Very High overlay and to the selected point."
+      ],
+      "uncertainty": "An outage must remain distinguishable from a successful check without an overlay match.",
+      "external_review_required": true
     }
   ]
 }

@@ -32,6 +32,11 @@ def fema_flood_band(features: list[dict], panel: dict) -> dict[str, str] | None:
 
 def calfire_sra_band(features: list[dict], edition: str) -> dict[str, str] | None:
     """Preserve the exact severity on a reviewed, effective SRA map."""
+    return wildfire_severity_band(features, edition, "CAL FIRE Fire Hazard Severity Zone")
+
+
+def wildfire_severity_band(features: list[dict], edition: str, designation: str) -> dict[str, str] | None:
+    """Preserve the issuing agency's designation alongside the mapped band."""
     categories = {str(feature.get("hazard_class") or "").strip().title() for feature in features}
     if len(categories) != 1 or not edition:
         return None
@@ -42,7 +47,7 @@ def calfire_sra_band(features: list[dict], edition: str) -> dict[str, str] | Non
     return {
         "level": level,
         "label": f"{level} mapped wildfire hazard",
-        "category": f"CAL FIRE Fire Hazard Severity Zone · {category}",
+        "category": f"{designation} · {category}",
         "reference": edition,
         "limitation": "The zone describes fire behavior and long-term hazard. Smoke, evacuation, and the building’s resistance to embers require separate checks.",
     }

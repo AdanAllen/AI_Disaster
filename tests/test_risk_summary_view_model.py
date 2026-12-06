@@ -105,7 +105,7 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
         address = {**location("Oakland"), "address": "1 Frank H Ogawa Plz, Oakland, CA 94612"}
         source = build_canonical_risk_summary(address, [hazard("wildfire")], [])
         guide = source["hazards"][0]["address_map_guide"]
-        self.assertEqual(guide["label"], "Open the Oakland wildfire map")
+        self.assertEqual(guide["label"], "Oakland wildfire map")
         self.assertIn("oakgis.maps.arcgis.com", guide["url"])
         self.assertNotIn("Ogawa", str(guide))
         self.assertIn("2026–2031", source["local_plan_source"]["name"])
@@ -221,7 +221,7 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
             [hazard("flood", exposure="mapped_match", data_status="checked", records=[record])],
             [],
         )["hazards"][0]
-        self.assertEqual(item["address_evidence"]["findings"], ["Special Flood Hazard Area, Zone AE"])
+        self.assertEqual(item["address_evidence"]["findings"], ["This address is in Special Flood Hazard Area, Zone AE."])
         self.assertEqual(item["address_evidence"]["records"][0]["review_status"], "official_provisional")
 
     def test_valid_match_and_failed_source_remain_visible_together(self):
@@ -273,6 +273,20 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
         self.assertEqual(item["address_evidence"]["claims"][0]["dataset_or_document"], "USGS fault traces")
         self.assertEqual(item["address_evidence"]["claims"][0]["url"], "https://example.gov/dataset")
 
+    def test_both_fault_distance_and_zone_membership_are_primary_findings(self):
+        zone = evidence(matched=True, dataset="CGS fault rupture zones", label="Inside a mapped fault rupture zone.")
+        distance = evidence(
+            matched=None, dataset="USGS fault traces", label="The Hayward fault is about 130 feet away.",
+            claim_type="proximity",
+        )
+        distance.update({"near": True, "exposure": "proximity_context"})
+        model = build_canonical_risk_summary(
+            location("Oakland"), [hazard(exposure="mapped_match", data_status="checked", records=[distance, zone])], [],
+        )
+        address_evidence = model["hazards"][0]["address_evidence"]
+        self.assertEqual(address_evidence["outcome"], "mapped_match")
+        self.assertEqual(address_evidence["findings"], [zone["result_label"], distance["result_label"]])
+
     def test_unavailable_does_not_become_low_or_use_zip(self):
         unavailable = hazard(exposure="not_checked", data_status="data_unavailable")
         unavailable["legacy_score"] = 1
@@ -285,7 +299,7 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
         contradictory = evidence(matched=False, dataset="CGS Liquefaction Zones", label="Inside mapped liquefaction zone")
         item = build_canonical_risk_summary(location(), [hazard(records=[contradictory])], [])["hazards"][0]
         self.assertEqual(item["address_evidence"]["outcome"], "checked_no_match")
-        self.assertEqual(item["address_evidence"]["findings"], [])
+        self.assertEqual(item["address_evidence"]["findings"], ["No mapped match found in CGS Liquefaction Zones."])
         self.assertEqual(item["address_evidence"]["claims"][0]["review_status"], "official_provisional")
 
     def test_template_and_css_define_adaptive_evidence_cards(self):
@@ -293,7 +307,7 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
         css = (BASE_DIR / "static" / "css" / "product.css").read_text(encoding="utf-8")
         for label in (
             "Hazard findings",
-            "Address point",
+            "Sources and map checks",
             "Local planning context",
             "What this means",
             "What StayReady cannot determine",

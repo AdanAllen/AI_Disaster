@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-07-27T20:33:38+00:00",
+  "generated_at": "2026-12-06T06:10:11+00:00",
   "mode": "deterministic_snapshot",
   "policy": "Automated technical comparison is not human approval. Provisional datasets remain withheld in production.",
   "summary": {
-    "passed": 34,
+    "passed": 38,
     "known_mismatch": 0,
     "failed": 0,
-    "skipped_external_review": 6,
-    "total": 40
+    "skipped_external_review": 7,
+    "total": 45
   },
   "datasets": {
     "fema_nfhl_local": {
@@ -84,6 +84,16 @@
     "dwr_dsod_dam_inundation_remote": {
       "edition": "Approved inundation boundaries as of October 1, 2025",
       "dataset_version": "approved-boundaries-2025-10-01-accessed-2026-06-15",
+      "passed": 4,
+      "known_mismatch": 0,
+      "failed": 0,
+      "skipped_external_review": 1,
+      "publication_status": "provisional",
+      "external_review_required": true
+    },
+    "oakland_fhsz_lra_remote": {
+      "edition": "Oakland Ordinance No. 13851 C.M.S. (June 2025)",
+      "dataset_version": "oakland-ordinance-13851-dataedit-2025-06-30",
       "passed": 4,
       "known_mismatch": 0,
       "failed": 0,
@@ -1638,16 +1648,204 @@
       "external_review_required": true,
       "official_response_reference": "not applicable",
       "stayready_result_reference": "hazard_engine.py / geospatial adapters / dam_inundation.py"
+    },
+    {
+      "case_id": "oakland-fhsz-positive",
+      "dataset_id": "oakland_fhsz_lra_remote",
+      "test_case_type": "positive",
+      "public_fixture": "Montclair Branch Library",
+      "expected_scope": "Intersects Oakland's adopted Very High overlay.",
+      "official": {
+        "status": "matched",
+        "categories": [
+          "Very High"
+        ],
+        "feature_count": 1
+      },
+      "stayready": {
+        "status": "matched",
+        "categories": [
+          "Very High"
+        ],
+        "claim_type": "hazard_zone",
+        "limitations": [
+          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
+          "The overlay describes the adopted Very High zone. Other wildfire hazards and smoke, evacuation, and ember exposure require separate data.",
+          "Address points near a mapped boundary can differ from a parcel or building intersection."
+        ]
+      },
+      "checks": {
+        "official_status": true,
+        "official_category": true,
+        "stayready_status": true,
+        "stayready_category": true
+      },
+      "outcome": "passed",
+      "comparison_expectation": "pass",
+      "limitations": [
+        "The outcome applies only to Oakland\u2019s adopted Very High overlay and to the selected point."
+      ],
+      "uncertainty": "Compare address geocoding and the adopted city viewer.",
+      "external_review_required": true,
+      "official_response_reference": "data/geospatial/evidence_gold_set_official_snapshots.json#cases.oakland-fhsz-positive",
+      "stayready_result_reference": "hazard_engine.py / geospatial adapters / dam_inundation.py"
+    },
+    {
+      "case_id": "oakland-fhsz-negative",
+      "dataset_id": "oakland_fhsz_lra_remote",
+      "test_case_type": "negative",
+      "public_fixture": "Oakland City Hall",
+      "expected_scope": "No city Very High overlay intersects this point.",
+      "official": {
+        "status": "not_matched",
+        "categories": [],
+        "feature_count": 0
+      },
+      "stayready": {
+        "status": "not_matched",
+        "categories": [],
+        "claim_type": "hazard_zone",
+        "limitations": [
+          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
+          "The overlay describes the adopted Very High zone. Other wildfire hazards and smoke, evacuation, and ember exposure require separate data.",
+          "Address points near a mapped boundary can differ from a parcel or building intersection."
+        ]
+      },
+      "checks": {
+        "official_status": true,
+        "official_category": true,
+        "stayready_status": true,
+        "stayready_category": true
+      },
+      "outcome": "passed",
+      "comparison_expectation": "pass",
+      "limitations": [
+        "The outcome applies only to Oakland\u2019s adopted Very High overlay and to the selected point."
+      ],
+      "uncertainty": "The absence of the overlay establishes no lower wildfire classification.",
+      "external_review_required": true,
+      "official_response_reference": "data/geospatial/evidence_gold_set_official_snapshots.json#cases.oakland-fhsz-negative",
+      "stayready_result_reference": "hazard_engine.py / geospatial adapters / dam_inundation.py"
+    },
+    {
+      "case_id": "oakland-fhsz-boundary",
+      "dataset_id": "oakland_fhsz_lra_remote",
+      "test_case_type": "boundary",
+      "public_fixture": "Oakland Very High overlay vertex",
+      "expected_scope": "The service intersects the selected polygon boundary point.",
+      "official": {
+        "status": "matched",
+        "categories": [
+          "Very High"
+        ],
+        "feature_count": 1
+      },
+      "stayready": {
+        "status": "matched",
+        "categories": [
+          "Very High"
+        ],
+        "claim_type": "hazard_zone",
+        "limitations": [
+          "This official remote dataset is provisional until a named human reviewer compares known locations with the agency's official viewer.",
+          "The overlay describes the adopted Very High zone. Other wildfire hazards and smoke, evacuation, and ember exposure require separate data.",
+          "Address points near a mapped boundary can differ from a parcel or building intersection."
+        ]
+      },
+      "checks": {
+        "official_status": true,
+        "official_category": true,
+        "stayready_status": true,
+        "stayready_category": true
+      },
+      "outcome": "passed",
+      "comparison_expectation": "pass",
+      "limitations": [
+        "The outcome applies only to Oakland\u2019s adopted Very High overlay and to the selected point."
+      ],
+      "uncertainty": "Independent viewer comparison should confirm inclusion and sensitivity to geocoding precision.",
+      "external_review_required": true,
+      "official_response_reference": "data/geospatial/evidence_gold_set_official_snapshots.json#cases.oakland-fhsz-boundary",
+      "stayready_result_reference": "hazard_engine.py / geospatial adapters / dam_inundation.py"
+    },
+    {
+      "case_id": "oakland-fhsz-not_evaluated",
+      "dataset_id": "oakland_fhsz_lra_remote",
+      "test_case_type": "not_evaluated",
+      "public_fixture": "Berkeley City Hall jurisdiction control",
+      "expected_scope": "The Oakland layer does not classify addresses in other cities.",
+      "official": {
+        "status": "not_evaluated",
+        "categories": []
+      },
+      "stayready": {
+        "status": "not_evaluated",
+        "categories": [],
+        "limitations": [
+          "The outcome applies only to Oakland\u2019s adopted Very High overlay and to the selected point."
+        ],
+        "skipped_reason": "The registered source does not contain a separate authoritative evaluation-coverage control."
+      },
+      "checks": {
+        "official_status": true,
+        "official_category": true,
+        "stayready_status": true,
+        "stayready_category": true
+      },
+      "outcome": "skipped_external_review",
+      "comparison_expectation": "external_review",
+      "limitations": [
+        "The outcome applies only to Oakland\u2019s adopted Very High overlay and to the selected point."
+      ],
+      "uncertainty": "County-confirmed incorporated jurisdiction controls whether this source is selected.",
+      "external_review_required": true,
+      "official_response_reference": "not applicable",
+      "stayready_result_reference": "hazard_engine.py / geospatial adapters / dam_inundation.py"
+    },
+    {
+      "case_id": "oakland-fhsz-unavailable",
+      "dataset_id": "oakland_fhsz_lra_remote",
+      "test_case_type": "unavailable",
+      "public_fixture": "Montclair Branch Library service-timeout control",
+      "expected_scope": "The city service did not return an address finding.",
+      "official": {
+        "status": "unavailable",
+        "categories": []
+      },
+      "stayready": {
+        "status": "data_unavailable",
+        "categories": [],
+        "limitations": [
+          "The official remote service was unavailable or unreadable, so the layer was not checked.",
+          "The overlay describes the adopted Very High zone. Other wildfire hazards and smoke, evacuation, and ember exposure require separate data.",
+          "Address points near a mapped boundary can differ from a parcel or building intersection."
+        ]
+      },
+      "checks": {
+        "official_status": true,
+        "official_category": true,
+        "stayready_status": true,
+        "stayready_category": true
+      },
+      "outcome": "passed",
+      "comparison_expectation": "pass",
+      "limitations": [
+        "The outcome applies only to Oakland\u2019s adopted Very High overlay and to the selected point."
+      ],
+      "uncertainty": "An outage must remain distinguishable from a successful check without an overlay match.",
+      "external_review_required": true,
+      "official_response_reference": "not applicable",
+      "stayready_result_reference": "hazard_engine.py / geospatial adapters / dam_inundation.py"
     }
   ],
   "live": {
-    "generated_at": "2026-07-27T20:33:51+00:00",
+    "generated_at": "2026-12-06T06:10:22+00:00",
     "mode": "optional_live_source_check",
     "summary": {
-      "passed": 26,
-      "failed": 0,
+      "passed": 28,
+      "failed": 1,
       "unavailable": 0,
-      "total": 26
+      "total": 29
     },
     "cases": [
       {
@@ -1848,7 +2046,7 @@
       },
       {
         "case_id": "ap-positive-oakland-east",
-        "outcome": "passed",
+        "outcome": "failed",
         "recorded": {
           "status": "matched",
           "categories": [
@@ -1859,7 +2057,7 @@
         "live": {
           "status": "matched",
           "categories": [
-            "Oakland East"
+            "Calaveras Reservoir;Hayward;Mare Island;Richmond;Oakland West;Oakland East;San Leandro;Hayward;Newark;Niles;Milpitas"
           ],
           "feature_count": 1
         }
@@ -2092,6 +2290,56 @@
           "status": "matched",
           "categories": [
             "New Upper San Leandro \u00b7 Scenario1 \u00b7 Sunny Day"
+          ],
+          "feature_count": 1
+        }
+      },
+      {
+        "case_id": "oakland-fhsz-positive",
+        "outcome": "passed",
+        "recorded": {
+          "status": "matched",
+          "categories": [
+            "Very High"
+          ],
+          "feature_count": 1
+        },
+        "live": {
+          "status": "matched",
+          "categories": [
+            "Very High"
+          ],
+          "feature_count": 1
+        }
+      },
+      {
+        "case_id": "oakland-fhsz-negative",
+        "outcome": "passed",
+        "recorded": {
+          "status": "not_matched",
+          "categories": [],
+          "feature_count": 0
+        },
+        "live": {
+          "status": "not_matched",
+          "categories": [],
+          "feature_count": 0
+        }
+      },
+      {
+        "case_id": "oakland-fhsz-boundary",
+        "outcome": "passed",
+        "recorded": {
+          "status": "matched",
+          "categories": [
+            "Very High"
+          ],
+          "feature_count": 1
+        },
+        "live": {
+          "status": "matched",
+          "categories": [
+            "Very High"
           ],
           "feature_count": 1
         }

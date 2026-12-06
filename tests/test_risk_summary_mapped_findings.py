@@ -241,7 +241,7 @@ class RiskSummaryMappedFindingsTests(unittest.TestCase):
     def test_summary_notices_and_plan_area_are_jurisdiction_scoped(self):
         oakland = _render("Oakland")
         self.assertIn("Oakland planning area · Glenview/Redwood Heights", oakland)
-        self.assertIn("Draft 2026–2031 LHMP planning context; externally reviewed claim, not a property rating.", oakland)
+        self.assertIn("Draft 2026–2031 Local Hazard Mitigation Plan", oakland)
 
         hayward = _render("Hayward")
         self.assertIn("Reviewed local-plan information is not yet available here.", hayward)
@@ -252,7 +252,7 @@ class RiskSummaryMappedFindingsTests(unittest.TestCase):
         self.assertIn("Alquist-Priolo", html)
         self.assertIn("Very High", html)
         self.assertIn("Address-specific map information is temporarily unavailable.", html)
-        self.assertIn("One or more other checks were unavailable.", html)
+        self.assertIn("Information unavailable", html)
 
     def test_actions_are_consolidated_not_repeated_in_rows(self):
         html = _render()
@@ -264,11 +264,17 @@ class RiskSummaryMappedFindingsTests(unittest.TestCase):
     def test_mapped_finding_details_are_native_summary_siblings(self):
         html = _render()
         self.assertIn('<details class="sr-evidence-details">', html)
-        self.assertIn("Official source details and all returned checks", html)
+        self.assertIn("Sources and map checks", html)
+        self.assertIn('class="sr-evidence-toggle" aria-hidden="true"', html)
+        self.assertNotIn("Official source details and all returned checks", html)
         self.assertIn('class="sr-evidence-record-list"', html)
         row_fragment = html.split('<details class="sr-evidence-details">', 1)[1].split("</details>", 1)[0]
         self.assertEqual(row_fragment.count("<summary"), 1)
         self.assertIn("Address point", row_fragment)
+        self.assertIn(
+            "Inside a CGS mapped Alquist-Priolo fault rupture zone.",
+            html.split('<details class="sr-evidence-details">', 1)[0],
+        )
 
     def test_mapped_finding_details_css_contract(self):
         css = (BASE_DIR / "static" / "css" / "stayready.css").read_text(encoding="utf-8")

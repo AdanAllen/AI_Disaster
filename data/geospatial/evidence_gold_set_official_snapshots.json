@@ -1229,6 +1229,125 @@
         ],
         "feature_count": 1
       }
+    },
+    "oakland-fhsz-positive": {
+      "retrieved_at": "2026-12-06T06:09:43+00:00",
+      "request_parameters": {
+        "f": "json",
+        "where": "1=1",
+        "geometry": "-122.21419130603914,37.831943932582284",
+        "geometryType": "esriGeometryPoint",
+        "inSR": "4326",
+        "spatialRel": "esriSpatialRelIntersects",
+        "outFields": "*",
+        "returnGeometry": "false"
+      },
+      "service_metadata": [
+        {
+          "endpoint": "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0",
+          "service_version": "12",
+          "schema_fingerprint": "432e41ed1fd5d2b9621f55959d5676ca0323dcace8eaef23551da526b75e6d28",
+          "last_edit_epoch_ms": 1751315729233,
+          "data_last_edit_epoch_ms": 1751315720324
+        }
+      ],
+      "responses": [
+        {
+          "endpoint": "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0",
+          "attributes": [
+            {
+              "FID": 1,
+              "SRA": "LRA",
+              "INCORP": "Y",
+              "HAZ_CODE": 3,
+              "HAZ_CLASS": "Very High"
+            }
+          ]
+        }
+      ],
+      "normalized": {
+        "status": "matched",
+        "categories": [
+          "Very High"
+        ],
+        "feature_count": 1
+      }
+    },
+    "oakland-fhsz-negative": {
+      "retrieved_at": "2026-12-06T06:09:43+00:00",
+      "request_parameters": {
+        "f": "json",
+        "where": "1=1",
+        "geometry": "-122.27278362400182,37.80539682125327",
+        "geometryType": "esriGeometryPoint",
+        "inSR": "4326",
+        "spatialRel": "esriSpatialRelIntersects",
+        "outFields": "*",
+        "returnGeometry": "false"
+      },
+      "service_metadata": [
+        {
+          "endpoint": "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0",
+          "service_version": "12",
+          "schema_fingerprint": "432e41ed1fd5d2b9621f55959d5676ca0323dcace8eaef23551da526b75e6d28",
+          "last_edit_epoch_ms": 1751315729233,
+          "data_last_edit_epoch_ms": 1751315720324
+        }
+      ],
+      "responses": [
+        {
+          "endpoint": "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0",
+          "attributes": []
+        }
+      ],
+      "normalized": {
+        "status": "not_matched",
+        "categories": [],
+        "feature_count": 0
+      }
+    },
+    "oakland-fhsz-boundary": {
+      "retrieved_at": "2026-12-06T06:09:43+00:00",
+      "request_parameters": {
+        "f": "json",
+        "where": "1=1",
+        "geometry": "-122.183603733495,37.8204844631582",
+        "geometryType": "esriGeometryPoint",
+        "inSR": "4326",
+        "spatialRel": "esriSpatialRelIntersects",
+        "outFields": "*",
+        "returnGeometry": "false"
+      },
+      "service_metadata": [
+        {
+          "endpoint": "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0",
+          "service_version": "12",
+          "schema_fingerprint": "432e41ed1fd5d2b9621f55959d5676ca0323dcace8eaef23551da526b75e6d28",
+          "last_edit_epoch_ms": 1751315729233,
+          "data_last_edit_epoch_ms": 1751315720324
+        }
+      ],
+      "responses": [
+        {
+          "endpoint": "https://services.arcgis.com/9tC74aDHuml0x5Yz/arcgis/rest/services/FireSeverityZone_LRA/FeatureServer/0",
+          "attributes": [
+            {
+              "FID": 1,
+              "SRA": "LRA",
+              "INCORP": "Y",
+              "HAZ_CODE": 3,
+              "HAZ_CLASS": "Very High"
+            }
+          ]
+        }
+      ],
+      "normalized": {
+        "status": "matched",
+        "categories": [
+          "Very High"
+        ],
+        "feature_count": 1
+      }
     }
   }
 }
