@@ -142,6 +142,7 @@ class LocalGeoJSONAdapter(GeospatialAdapter):
                 or "fema_flood_layer",
                 "name": f"FEMA flood zone {properties.get('FLD_ZONE', 'unknown')}",
                 "zone": properties.get("FLD_ZONE", "Unknown"),
+                "zone_subtype": properties.get("ZONE_SUBTY") or "",
                 "source_citation": properties.get("SOURCE_CIT", ""),
                 "sfha": properties.get("SFHA_TF", ""),
             }

@@ -777,7 +777,7 @@ body.sr-professional {
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    margin-bottom: 1rem;
+    margin: 1.25rem 0 1rem;
     padding: 1rem;
 }
 .sr-official-findings > h3 { font-size: 1.15rem; margin: 0 0 .8rem; }
@@ -788,8 +788,10 @@ body.sr-professional {
 .sr-official-findings li p { margin: 0 0 .45rem; }
 .sr-official-finding-limit { font-size: .84rem; color: var(--muted); }
 .sr-official-findings li a { font-size: .85rem; font-weight: 650; }
-.sr-unpublished-address-checks > summary { color: var(--ref-link); cursor: pointer; font-weight: 650; padding: .45rem 0; }
-.sr-unpublished-address-checks > p { color: var(--muted); margin: .35rem 0 .8rem; }
+.sr-address-check-note, .sr-report-local-plan { color: var(--muted); margin: .8rem 0; }
+.sr-address-map-guide { margin: .25rem 1rem .75rem; }
+.sr-address-map-guide p { color: var(--muted); margin: 0; }
+.sr-address-map-guide a { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; margin-right: 1rem; font-weight: 650; }
 .sr-professional .sr-hazard-evidence-list { gap: .7rem; }
 .sr-professional .sr-hazard-evidence-card {
     border: 1px solid var(--line);
@@ -818,6 +820,9 @@ body.sr-professional {
     border-radius: 5px;
 }
 .sr-report-outcome.is-mapped_match { color: #812b22; background: #f7e8e3; border-color: #e7c6bd; }
+.sr-report-outcome.is-band-high { color: #812b22; background: #f7e8e3; border-color: #e7c6bd; }
+.sr-report-outcome.is-band-medium { color: #694614; background: #f4edde; border-color: #dfd2b6; }
+.sr-report-outcome.is-band-low { color: #314c76; background: #e9eff7; border-color: #cbd9eb; }
 .sr-report-outcome.is-proximity_context { color: #314c76; background: #e9eff7; border-color: #cbd9eb; }
 .sr-report-outcome.is-data_unavailable, .sr-report-outcome.is-withheld,
 .sr-evidence-status.is-withheld { color: #694614; background: #f4edde; border-color: #dfd2b6; }
@@ -841,8 +846,7 @@ body.sr-professional {
 .sr-summary-methodology > summary { min-height: 35px; }
 @media (max-width: 850px) {
     .sr-report-header, .sr-report-body { grid-template-columns: minmax(0, 1fr); }
-    .sr-professional .sr-report-body .sr-next-actions { grid-column: 1; grid-row: 1; }
-    .sr-report-body .sr-main-picture { grid-row: 2; }
+    .sr-professional .sr-report-body .sr-next-actions { grid-column: 1; grid-row: 2; }
 }
 @media (max-width: 460px) {
     .sr-professional .sr-summary-header { padding: 1.35rem 0; }

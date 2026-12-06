@@ -608,6 +608,7 @@ def get_session_location_context():
         "is_oakland": is_oakland_hazard_context(zip_code, address),
         "location_mode": location_mode,
         "has_precise_location": bool(has_precise_location),
+        "is_unincorporated": resident_state.get("is_unincorporated") is True,
         "location_result": location_result.model_dump(),
         "city": location_result.city,
         "county": location_result.county,

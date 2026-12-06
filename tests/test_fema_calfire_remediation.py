@@ -1,6 +1,10 @@
 import json
+from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
+from geospatial.address_ratings import calfire_sra_band, fema_flood_band
+from geospatial.registry import get_default_registry
 from hazard_engine import check_flood_layer, check_wildfire_layer
 
 
@@ -54,7 +58,49 @@ def test_lra_adoption_matrix_is_complete_and_fail_closed():
     )
 
     assert len(matrix["jurisdictions"]) == 15
-    assert {
-        item["adoption_status"] for item in matrix["jurisdictions"]
-    } == {"ordinance_not_verified"}
-    assert all(item["adoption_evidence_url"] is None for item in matrix["jurisdictions"])
+    documented = [item for item in matrix["jurisdictions"] if item["adoption_status"] == "adopted_geometry_unverified"]
+    assert {item["jurisdiction_id"] for item in documented} == {
+        "oakland", "berkeley", "fremont", "unincorporated_alameda_county",
+    }
+    assert all(item["adoption_evidence_url"] and item["local_map_url"] for item in documented)
+    assert not any(item["adoption_status"] == "verified" for item in matrix["jurisdictions"])
+
+
+def test_high_medium_low_flood_bands_require_explicit_consistent_categories():
+    panel = {"FIRM_PAN": "06001C0067H", "EFF_DATE": "2018-12-21"}
+    high = {"zone": "AE", "sfha": "T"}
+    medium = {"zone": "X", "zone_subtype": "0.2 PCT ANNUAL CHANCE FLOOD HAZARD", "sfha": "F"}
+    low = {"zone": "X", "zone_subtype": "AREA OF MINIMAL FLOOD HAZARD", "sfha": "F"}
+    for evidence, expected in ((high, "High"), (medium, "Medium"), (low, "Low")):
+        band = fema_flood_band([evidence], panel)
+        assert band["level"] == expected
+        assert "06001C0067H" in band["reference"]
+    for features in ([], [low, medium], [{"zone": "D"}], [{"zone": "X", "sfha": "F"}],
+                     [{**low, "zone_subtype": "AREA WITH REDUCED FLOOD RISK DUE TO LEVEE"}]):
+        assert fema_flood_band(features, panel) is None
+    assert fema_flood_band([low], {}) is None
+
+
+def test_calfire_bands_keep_the_state_severity_and_skip_ambiguous_boundaries():
+    for source_class, display in (("Moderate", "Medium"), ("High", "High"), ("Very High", "High")):
+        band = calfire_sra_band([{"hazard_class": source_class}], "Effective State Responsibility Area map")
+        assert band["level"] == display and band["category"].endswith(source_class)
+    assert calfire_sra_band([], "edition") is None
+    assert calfire_sra_band([{"hazard_class": "High"}, {"hazard_class": "Moderate"}], "edition") is None
+
+
+def test_address_bands_require_reviewed_editions_on_the_normal_check_path(monkeypatch):
+    dataset_ids = {"fema_nfhl_local", "calfire_fhsz_local"}
+    registry = get_default_registry()
+    originals = {key: registry.get(key) for key in dataset_ids}
+    city_hall = (37.80539682125327, -122.27278362400182)
+    sunol_school = (37.5944011, -121.8876726)
+    assert check_flood_layer(*city_hall).get("address_hazard_band") is None
+    assert check_wildfire_layer(*sunol_school).get("address_hazard_band") is None
+    fixtures = {key: value.model_copy(update={"status": "verified", "human_reviewer": "Unit test fixture", "human_reviewed_at": date(2026, 12, 5)}) for key, value in originals.items()}
+    lookup = registry.get
+    monkeypatch.setenv("STAYREADY_REQUIRE_VERIFIED_DATASETS", "1")
+    with patch.object(registry, "get", side_effect=lambda key: fixtures.get(key) or lookup(key)):
+        assert check_flood_layer(*city_hall)["address_hazard_band"]["level"] == "Low"
+        assert check_wildfire_layer(*sunol_school)["address_hazard_band"]["level"] == "High"
+        assert check_wildfire_layer(*city_hall).get("address_hazard_band") is None

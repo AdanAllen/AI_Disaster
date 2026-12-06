@@ -101,6 +101,17 @@ class CanonicalRiskSummaryTests(unittest.TestCase):
                 self.assertEqual([fact["scope"].split(" · ")[0] for fact in facts], expected_scopes)
                 self.assertTrue(all(fact["url"].startswith("https://") and fact["limit"] for fact in facts))
 
+    def test_address_report_selects_the_city_fire_map_without_putting_the_address_in_links(self):
+        address = {**location("Oakland"), "address": "1 Frank H Ogawa Plz, Oakland, CA 94612"}
+        source = build_canonical_risk_summary(address, [hazard("wildfire")], [])
+        guide = source["hazards"][0]["address_map_guide"]
+        self.assertEqual(guide["label"], "Open the Oakland wildfire map")
+        self.assertIn("oakgis.maps.arcgis.com", guide["url"])
+        self.assertNotIn("Ogawa", str(guide))
+        self.assertIn("2026–2031", source["local_plan_source"]["name"])
+        zip_report = build_canonical_risk_summary({**address, "location_mode": "zip"}, [hazard("wildfire")], [])
+        self.assertEqual(zip_report["hazards"][0]["address_map_guide"], {})
+
     def test_berkeley_nonmatch_has_unknown_vulnerability_and_no_address_rating(self):
         record = evidence(matched=False, dataset="CGS Liquefaction Zones", label="No mapped match found.")
         model = build_canonical_risk_summary(location(), [hazard(records=[record])], [])

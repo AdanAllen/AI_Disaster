@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import os
@@ -5,7 +6,9 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from datetime import date
 from functools import lru_cache
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from shapely.geometry import Point, shape
@@ -13,7 +16,8 @@ from shapely.ops import nearest_points
 
 from action_library_service import select_actions
 from dam_inundation import check_dam_inundation
-from geospatial.registry import DatasetRegistryError
+from geospatial.address_ratings import calfire_sra_band, fema_flood_band
+from geospatial.registry import DatasetRegistryError, get_default_registry
 from geospatial.service import GeospatialEvidenceService, verified_datasets_required
 from geospatial.streaming_geojson import scan_polygon_features_at_point
 from pydantic_models import HazardResult, PreparednessAction, RecoveryQuestion, ResidentGuidanceItem, SpecializedGuidance
@@ -351,6 +355,57 @@ def _flood_evidence_payload(*, checked_at: str = "", matched_features: Optional[
     }
 
 
+@lru_cache(maxsize=1)
+def _fema_calfire_components() -> dict:
+    with open(Path(BASE_DIR) / "data/geospatial/fema_calfire_import_manifest.json", encoding="utf-8") as source:
+        return json.load(source)
+
+
+@lru_cache(maxsize=8)
+def _component_has_checksum(path: Path, file_version: tuple[int, int], expected: str) -> bool:
+    # Include file identity in the cache key so a replaced file is rechecked.
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest() == expected
+
+
+def _checked_component(spec: dict, filename: str, lat: float, lon: float) -> dict:
+    try:
+        if spec["path"] != f"static/{filename}":
+            return {}
+        path = Path(BASE_DIR) / spec["path"]
+        stat = path.stat()
+        if not _component_has_checksum(path, (stat.st_mtime_ns, stat.st_size), spec["sha256"]):
+            return {}
+        scan = scan_polygon_features_at_point(path, latitude=lat, longitude=lon)
+        if scan.get("error") or scan.get("record_count") != spec["record_count"]:
+            return {}
+        return scan
+    except (OSError, KeyError, TypeError, ValueError):
+        return {}
+
+
+def _effective_fema_panel(lat: float, lon: float, snapshot_sha256: str) -> dict:
+    try:
+        sources = _fema_calfire_components()["fema"]
+        if sources["flood_snapshot"]["sha256"] != snapshot_sha256:
+            return {}
+        spec = sources["panel_snapshot"]
+    except (OSError, KeyError, TypeError, ValueError):
+        return {}
+    scan = _checked_component(spec, "FemaFirmPanels.geojson", lat, lon)
+    panels = [
+        row for row in scan.get("matched_properties", [])
+        if row.get("DFIRM_ID") == "06001C" and row.get("PANEL_TYP") == "Countywide, Panel Printed"
+    ]
+    if len(panels) != 1 or not panels[0].get("FIRM_PAN"):
+        return {}
+    try:
+        effective = date.fromisoformat(panels[0].get("EFF_DATE") or "")
+    except (TypeError, ValueError):
+        return {}
+    return panels[0] if effective <= date.today() else {}
+
+
 def _flood_feature_payload(feature: Dict) -> Dict:
     properties = feature.get("properties") or {}
     return {
@@ -462,6 +517,10 @@ def check_flood_layer(lat: Optional[float], lon: Optional[float], zip_code: Opti
     evaluation_status = "not_evaluated" if "D" in zones else (
         "matched" if sfha_layers else "not_matched"
     )
+    band = None
+    if evidence.public_claim_status == "official_verified" and evidence.matched:
+        panel = _effective_fema_panel(float(lat), float(lon), evidence.provenance.sha256)
+        band = fema_flood_band(evidence.matched_features, panel)
     return {
         "checked": True,
         "data_status": (
@@ -479,6 +538,7 @@ def check_flood_layer(lat: Optional[float], lon: Optional[float], zip_code: Opti
         "sfha_layers": sfha_layers,
         "layers": evidence.matched_features,
         "geospatial_evidence": evidence_payload,
+        "address_hazard_band": band,
     }
 
 
@@ -493,13 +553,24 @@ def check_wildfire_layer(lat: Optional[float], lon: Optional[float]) -> Dict:
     if publication_result is not None:
         return publication_result
 
-    def matches(filename):
-        scan = scan_polygon_features_at_point(
-            os.path.join(BASE_DIR, "static", filename),
-            latitude=float(lat),
-            longitude=float(lon),
-        )
-        if scan.get("error"):
+    try:
+        dataset = get_default_registry().get("calfire_fhsz_local")
+        verified = bool(dataset and dataset.status == "verified")
+        components = _fema_calfire_components()["calfire"] if verified else {}
+        if verified and components["compatibility_map_snapshot"]["sha256"] != dataset.sha256:
+            return _unavailable_result()
+    except (DatasetRegistryError, OSError, KeyError, TypeError, ValueError):
+        return _unavailable_result()
+
+    def matches(filename, component):
+        if verified:
+            spec = components.get(component, {}).get("snapshot", {})
+            scan = _checked_component(spec, filename, float(lat), float(lon))
+        else:
+            scan = scan_polygon_features_at_point(
+                os.path.join(BASE_DIR, "static", filename), latitude=float(lat), longitude=float(lon),
+            )
+        if not scan or scan.get("error"):
             return None, 0
         return (
             [{"properties": properties} for properties in scan["matched_properties"]],
@@ -507,7 +578,7 @@ def check_wildfire_layer(lat: Optional[float], lon: Optional[float]) -> Dict:
         )
 
     responsibility_matches, responsibility_valid = matches(
-        "FireResponsibilityAreas.geojson"
+        "FireResponsibilityAreas.geojson", "responsibility_area"
     )
     if responsibility_matches is None:
         return _unavailable_result()
@@ -566,7 +637,8 @@ def check_wildfire_layer(lat: Optional[float], lon: Optional[float]) -> Dict:
         if responsibility_type == "SRA"
         else "FireHazLRARecommended.geojson"
     )
-    selected_matches, selected_valid = matches(selected_filename)
+    selected_component = "sra" if responsibility_type == "SRA" else "lra_recommendation"
+    selected_matches, selected_valid = matches(selected_filename, selected_component)
     if selected_matches is None:
         return _unavailable_result()
     if not selected_valid:
@@ -631,6 +703,8 @@ def check_wildfire_layer(lat: Optional[float], lon: Optional[float]) -> Dict:
         "evaluation_status": "matched" if severity_layers else "not_matched",
         "applicability_status": "effective_sra",
         "responsibility_area": "SRA",
+        "public_claim_status": "official_verified" if verified else "official_provisional",
+        "address_hazard_band": calfire_sra_band(severity_layers, components["sra"].get("edition", "")) if verified else None,
         "limitations": [
             "Fire Hazard Severity Zone describes hazard severity, not complete "
             "wildfire risk."
@@ -908,11 +982,11 @@ def _prune_location_check_cache(now: float, *, reserve_slot: bool = False) -> No
 
 
 def _collect_location_checks(lat: float, lon: float, zip_code: Optional[str] = None) -> Dict:
-    # Coordinates are held only in short-lived process memory and rounded to
-    # roughly meter scale. Full addresses are never part of this cache key.
+    # Preserve the exact point across zone boundaries. The short-lived cache
+    # holds coordinates in process memory and never uses the street address.
     cache_key = (
-        round(float(lat), 5),
-        round(float(lon), 5),
+        float(lat),
+        float(lon),
         str(zip_code or ""),
         id(check_flood_layer),
         id(check_wildfire_layer),
@@ -1571,10 +1645,11 @@ def _flood_address_result(hazard: Dict, location_result, flood_check: Dict, zip_
     inside = bool(flood_check.get("sfha_match", hazard_layers))
     specialized_guidance = _specialized_guidance(location_result, hazard_type, user_context)
     geospatial_evidence = flood_check.get("geospatial_evidence") or {}
+    snapshot = "reviewed Alameda County FEMA snapshot" if geospatial_evidence.get("public_claim_status") == "official_verified" else "provisional local FEMA snapshot"
     status = "checked" if inside else "not_in_layer"
     exposure = "high" if inside else "unknown"
     limitations = [
-        "This checks the saved address point against StayReady's provisional local FEMA flood polygon snapshot.",
+        f"This checks the saved address point against the {snapshot}.",
         "Point checks are not parcel determinations and should be confirmed with official FEMA and local flood resources.",
     ]
     if not inside:
@@ -1607,6 +1682,7 @@ def _flood_address_result(hazard: Dict, location_result, flood_check: Dict, zip_
         match_type="inside" if inside else "none",
         matched_layers=layers,
         geospatial_evidence=geospatial_evidence or None,
+        address_hazard_band=flood_check.get("address_hazard_band"),
         claim_type=geospatial_evidence.get("claim_type", ""),
         checked_at=geospatial_evidence.get("checked_at", ""),
         effective_date=geospatial_evidence.get("effective_date") or "",
@@ -1616,7 +1692,7 @@ def _flood_address_result(hazard: Dict, location_result, flood_check: Dict, zip_
         confidence="mixed_support",
         review_status="draft_reviewed",
         why_shown=(
-            f"Flood is shown because the saved address point was checked against StayReady's provisional local FEMA snapshot{zone_text}."
+            f"Flood is shown because the saved address point was checked against the {snapshot}{zone_text}."
             if inside else
             f"Flood is shown because the FEMA layer did not find an address-level Special Flood Hazard Area match. "
             f"This is informational, not a safety determination.{context_text}"
@@ -1641,21 +1717,22 @@ def _wildfire_address_result(hazard: Dict, location_result, wildfire_check: Dict
     layers = wildfire_check.get("layers") or []
     hazard_layers = [layer for layer in layers if _fire_layer_is_hazard_zone(layer)]
     inside = bool(hazard_layers)
+    local_map_needed = wildfire_check.get("applicability_status") == "lra_recommendation_only"
     hazard_class = (hazard_layers[0].get("hazard_class", "") if hazard_layers else "").lower()
     exposure = "high" if "very high" in hazard_class or "high" in hazard_class else "medium" if inside else "unknown"
     specialized_guidance = _specialized_guidance(location_result, hazard_type, user_context)
     geospatial_evidence = wildfire_check.get("geospatial_evidence") or {}
     limitations = [
-        "This checks the saved address point against StayReady's provisional local CAL FIRE fire hazard polygon snapshot.",
         "Fire hazard zones do not capture all wildfire smoke, evacuation, power shutoff, or ember exposure.",
     ]
-    if not inside:
+    if not inside and not local_map_needed:
         limitations.append(
             "No matching moderate, high, or very-high Fire Hazard Severity Zone exposure was found for the point in the checked snapshot. "
             "This does not establish overall wildfire, smoke, ember, evacuation, or regional fire-impact risk."
         )
     limitations = _dedupe_text(
         limitations + list(geospatial_evidence.get("limitations") or [])
+        + list(wildfire_check.get("limitations") or [])
     )
 
     zone_text = f" and matched {hazard_layers[0]['name']}" if hazard_layers else ""
@@ -1667,22 +1744,25 @@ def _wildfire_address_result(hazard: Dict, location_result, wildfire_check: Dict
         scope="address_level",
         basis="gis_overlay",
         location_precision="address_point",
-        data_status="checked" if inside else "not_in_layer",
+        data_status="not_checked" if local_map_needed else "checked" if inside else "not_in_layer",
         exposure_level=exposure,
-        is_in_hazard_zone=inside,
+        is_in_hazard_zone=None if local_map_needed else inside,
         match_type="inside" if inside else "none",
         matched_layers=layers,
         geospatial_evidence=geospatial_evidence or None,
+        address_hazard_band=wildfire_check.get("address_hazard_band"),
         claim_type=geospatial_evidence.get("claim_type", ""),
         checked_at=geospatial_evidence.get("checked_at", ""),
         effective_date=geospatial_evidence.get("effective_date") or "",
-        public_claim_status=geospatial_evidence.get("public_claim_status", ""),
+        public_claim_status=geospatial_evidence.get("public_claim_status") or wildfire_check.get("public_claim_status", ""),
         source_agency=geospatial_evidence.get("source_agency", ""),
         source_url=geospatial_evidence.get("source_url") or get_source("calfire_fhsz").url,
         confidence="mixed_support",
         review_status="draft_reviewed",
         why_shown=(
-            f"Wildfire is shown because the saved address point was checked against StayReady's provisional local CAL FIRE snapshot{zone_text}."
+            "The applicable wildfire designation comes from the local jurisdiction. Open its map to check this location."
+            if local_map_needed else
+            f"Wildfire is shown because the saved address point was checked against the effective CAL FIRE map{zone_text}."
             if inside else
             f"Wildfire is shown because no matching moderate, high, or very-high Fire Hazard Severity Zone exposure was found for the address point in StayReady's provisional local CAL FIRE snapshot. This is informational, not a safety determination.{context_text}"
         ),
@@ -1970,6 +2050,7 @@ def merge_structured_result(hazard: Dict, result: HazardResult) -> Dict:
     merged["specialized_guidance"] = result.specialized_guidance.model_dump()
     merged["matched_layers"] = result.matched_layers
     merged["geospatial_evidence"] = result.geospatial_evidence
+    merged["address_hazard_band"] = result.address_hazard_band
     merged["additional_geospatial_evidence"] = result.additional_geospatial_evidence
     merged["claim_type"] = result.claim_type
     merged["checked_at"] = result.checked_at

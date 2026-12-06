@@ -116,12 +116,16 @@ class LocationCheckCacheTests(unittest.TestCase):
         cgs.return_value = []
 
         first = _collect_location_checks(37.790001, -122.190001)
-        second = _collect_location_checks(37.790002, -122.190002)
+        second = _collect_location_checks(37.790001, -122.190001)
         self.assertEqual(first, second)
         self.assertEqual(flood.call_count, 1)
         self.assertEqual(wildfire.call_count, 1)
         self.assertEqual(fault.call_count, 1)
         self.assertEqual(cgs.call_count, 2)
+
+        _collect_location_checks(37.790002, -122.190002)
+        self.assertEqual(flood.call_count, 2)
+        self.assertEqual(wildfire.call_count, 2)
 
     @patch("hazard_engine.check_dam_inundation", return_value={})
     @patch("hazard_engine.check_cgs_layers", return_value=[])

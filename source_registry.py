@@ -60,6 +60,12 @@ def load_published_hazard_context() -> Dict[str, List[Dict]]:
     return _load_json_file("data/published_hazard_context.json", {})
 
 
+@lru_cache(maxsize=1)
+def load_local_wildfire_maps() -> Dict[str, Dict]:
+    matrix = _load_json_file("data/geospatial/calfire_lra_adoption_matrix.json", {})
+    return {item["jurisdiction_id"]: item for item in matrix.get("jurisdictions", []) if item.get("local_map_url")}
+
+
 def normalize_jurisdiction_name(value: str) -> str:
     return (value or "").strip().lower().replace(" ", "_").replace("-", "_")
 

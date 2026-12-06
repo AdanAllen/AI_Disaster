@@ -11,7 +11,12 @@ from county_location_service import is_oakland_city_hall_address
 from geospatial.registry import DatasetRegistryError, get_default_registry
 from geospatial.service import WITHHELD_MESSAGE
 from hazard_priority import reviewed_subarea_context_for_hazard
-from source_registry import load_published_hazard_context, normalize_jurisdiction_name
+from source_registry import (
+    get_local_plan_for_city,
+    load_local_wildfire_maps,
+    load_published_hazard_context,
+    normalize_jurisdiction_name,
+)
 
 
 ADDRESS_OUTCOMES = {
@@ -35,6 +40,25 @@ DESCRIPTORS = {
 }
 
 REVIEWED_STATUSES = {"reviewed", "draft_reviewed", "adopted"}
+
+ADDRESS_MAP_GUIDES = {
+    "earthquake": (
+        "cgs_liquefaction_remote", "Open CGS earthquake zones",
+        "Search for your address and look for fault rupture, liquefaction, and earthquake-induced landslide zones. Strong shaking can extend beyond these zones.",
+    ),
+    "flood": (
+        "fema_nfhl_local", "Open FEMA’s flood map",
+        "Search your address and read the effective panel and zone. The Special Flood Hazard Area is the 1% annual-chance flood area. For Zone X, check the map legend for the shaded or unshaded designation.",
+    ),
+    "wildfire": (
+        "calfire_fhsz_local", "Open CAL FIRE’s severity map",
+        "Search for your address and check its fire responsibility area and severity category. Your city or fire district may have an adopted local map.",
+    ),
+    "dam-failure": (
+        "dwr_dsod_dam_inundation_remote", "Open California’s dam inundation map",
+        "Find your address and select any overlapping area to see the dam and scenario. The boundary shows where water could go in that scenario.",
+    ),
+}
 
 
 def _dedupe(values: Iterable[str]) -> List[str]:
@@ -263,6 +287,10 @@ def _layer_names(record: Dict) -> List[str]:
 
 
 def _evidence_finding(record: Dict, status: str) -> str:
+    if status == "mapped_match" and record.get("claim_type") == "scenario":
+        names = _layer_names(record)
+        if names:
+            return f"Inside mapped inundation for {', '.join(names)}."
     explicit = str(record.get("result_label") or "").strip()
     if explicit and status in {"mapped_match", "proximity_context", "data_unavailable"}:
         return explicit
@@ -298,6 +326,28 @@ def _agency_viewer_url(dataset_id: str) -> str:
     except DatasetRegistryError:
         return ""
     return dataset.official_viewer_url if dataset else ""
+
+
+def _address_map_guide(hazard_id: str, location_context: Dict) -> Dict:
+    definition = ADDRESS_MAP_GUIDES.get(hazard_id.replace("_", "-"))
+    if not definition:
+        return {}
+    dataset_id, label, instruction = definition
+    agency_url = _agency_viewer_url(dataset_id)
+    if hazard_id == "wildfire":
+        jurisdiction = (
+            "unincorporated_alameda_county" if location_context.get("is_unincorporated")
+            else normalize_jurisdiction_name(location_context.get("city"))
+        )
+        local = load_local_wildfire_maps().get(jurisdiction)
+        if local:
+            return {
+                "label": f"Open the {local['jurisdiction']} wildfire map",
+                "url": local["local_map_url"],
+                "instruction": local.get("map_instructions") or "Search for your address on the local map. Check the designation at the selected point and use the legend to read its severity.",
+                "secondary_url": agency_url,
+            }
+    return {"label": label, "url": agency_url, "instruction": instruction} if agency_url else {}
 
 
 def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
@@ -356,7 +406,7 @@ def _evidence_items(hazard: Dict, *, address_mode: bool) -> List[Dict]:
                 "checked_no_match": "Checked, no mapped match found",
                 "data_unavailable": "Data unavailable",
                 "not_checked": "Not checked",
-                "withheld": "Map result not published",
+                "withheld": "Check in the official map",
                 "outside_coverage": "Outside source coverage",
             }[display_state],
             "finding": finding,
@@ -452,17 +502,23 @@ def _address_evidence(hazard: Dict, location_context: Dict) -> Dict:
         states = {item["display_state"] for item in records}
         if states == {"withheld"}:
             display_outcome = "withheld"
-            labels[display_outcome] = "Map result not published"
+            labels[display_outcome] = "Check in the official map"
             explanations[display_outcome] = "StayReady has no published address result from these layers. Use the agency maps to check the location directly."
         elif states == {"outside_coverage"}:
             display_outcome = "outside_coverage"
             labels[display_outcome] = "Outside source coverage"
             explanations[display_outcome] = "The available maps do not cover this point. This hazard was not evaluated."
+    band = (
+        hazard.get("address_hazard_band")
+        if address_mode and hazard.get("public_claim_status") == "official_verified"
+        and outcome in {"mapped_match", "checked_no_match"} else None
+    )
     return {
         "outcome": outcome,
         "display_outcome": display_outcome,
-        "label": labels[display_outcome],
+        "label": "Flood zone identified" if band and hazard_id == "flood" else labels[display_outcome],
         "findings": finding_labels,
+        "hazard_band": band,
         "records": records,
         "mapped_matches": mapped,
         "proximity": proximity,
@@ -571,6 +627,7 @@ def build_canonical_risk_summary(location_context: Dict, hazards: List[Dict], ha
         ),
         {},
     )
+    address_mode = location_context.get("location_mode") == "address" and location_context.get("has_precise_location") is not False
     normalized = []
     for raw_hazard in hazards or []:
         hazard = {**(raw_hazard.get("structured_result") or {}), **raw_hazard}
@@ -596,6 +653,7 @@ def build_canonical_risk_summary(location_context: Dict, hazards: List[Dict], ha
             "regional_context": regional,
             "subarea_context": subarea,
             "address_evidence": address,
+            "address_map_guide": _address_map_guide(hazard_id, location_context) if address_mode else {},
             "vulnerability": vulnerability,
             "attention": attention,
             "interpretation": _interpretation(hazard, address, regional, subarea),
@@ -608,12 +666,16 @@ def build_canonical_risk_summary(location_context: Dict, hazards: List[Dict], ha
     check_records = list(unique_checks.values())
     unavailable_count = sum(item.get("status") == "data_unavailable" for item in check_records)
     completed_count = sum(item.get("status") in {"mapped_match", "checked_no_match", "proximity_context"} for item in check_records)
-    address_mode = location_context.get("location_mode") == "address" and location_context.get("has_precise_location") is not False
     all_map_sources_withheld = bool(check_records) and all(item["display_state"] == "withheld" for item in check_records)
+    if address_mode:
+        normalized.sort(key=lambda item: item["hazard_id"].replace("_", "-") not in ADDRESS_MAP_GUIDES)
+    plan_city = "Unincorporated Alameda County" if location_context.get("is_unincorporated") else location_context.get("city")
+    local_plan = get_local_plan_for_city(plan_city) if address_mode and plan_city else {}
     return {
         "location_mode": location_context.get("location_mode") or "unknown",
         "location_label": location_context.get("display_name") or "Selected location",
         "hazards": normalized,
+        "local_plan_source": {"name": local_plan.get("plan_name"), "url": local_plan.get("url")} if local_plan.get("url") else {},
         "published_hazard_context": _published_hazard_context(location_context, address_mode=address_mode),
         "result_quality": {
             "is_address_level": bool(address_mode),
@@ -627,7 +689,7 @@ def build_canonical_risk_summary(location_context: Dict, hazards: List[Dict], ha
             "unavailable_check_count": unavailable_count,
             "all_map_sources_withheld": all_map_sources_withheld,
             "status_label": (
-                "No published address map results"
+                "Check address zones in official maps"
                 if all_map_sources_withheld else
                 "Some source checks unavailable"
                 if unavailable_count else

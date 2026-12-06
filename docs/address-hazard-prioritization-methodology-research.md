@@ -4,6 +4,8 @@
 **Research cut-off:** 2026-06-22  
 **Initial geography:** Alameda County, California  
 
+The [December 2026 follow-up](address-risk-methodology-gap.md#december-2026-implementation-and-research) records the adopted plan editions, local wildfire comparisons, and rules implemented for map-based address bands.
+
 ## 1. Executive conclusion
 
 StayReady cannot presently provide a scientifically defensible overall **High / Medium / Low risk rating for an individual address** for any supported hazard. The repository has useful official address evidence and jurisdiction context, but it does not have the building, site, household, probability, intensity, and consequence inputs—or a validated method combining them—needed to claim overall property risk.

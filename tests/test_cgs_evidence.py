@@ -8,6 +8,7 @@ from geospatial.models import DatasetProvenance
 from geospatial.adapters.arcgis_feature_service import ArcGISFeatureServiceAdapter
 from geospatial.adapters.arcgis_feature_service import _remote_record_count
 from geospatial.models import GeoPoint
+from geospatial.registry import get_default_registry
 from hazard_engine import _cgs_public_evidence, build_hazard_results, merge_structured_result
 from pydantic_models import LocationResult
 from testing_utils import set_test_resident_state
@@ -222,7 +223,20 @@ class CGSPublicRenderingTests(unittest.TestCase):
             "household_tags": [],
         })
 
-    def test_summary_and_hazard_pages_render_cgs_evidence(self):
+    @patch("geospatial.adapters.arcgis_feature_service._remote_record_count", return_value=1)
+    @patch("geospatial.adapters.arcgis_feature_service.requests.get")
+    def test_summary_and_hazard_pages_render_cgs_evidence(self, get, _count):
+        registry = get_default_registry()
+        attributes = {
+            registry.get("cgs_liquefaction_remote").exact_service_or_download_url: {"QUAD_NAME": "Oakland West"},
+            registry.get("cgs_tsunami_hazard_area_remote").exact_service_or_download_url: {"Evacuate": "Yes, Tsunami Hazard Area"},
+        }
+
+        def official_point_fixture(url, **kwargs):
+            match = attributes.get(url.removesuffix("/query"))
+            return response([{"attributes": match}] if match else [])
+
+        get.side_effect = official_point_fixture
         summary = self.client.get("/risk_summary").get_data(as_text=True)
         earthquake = self.client.get("/hazards/earthquake").get_data(as_text=True)
         tsunami = self.client.get("/hazards/tsunami-seiche").get_data(as_text=True)
